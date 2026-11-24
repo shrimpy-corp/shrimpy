@@ -1,0 +1,6 @@
+node_modules/
+.claude
+.vscode/
+AGENTS-PRIVATE.md
+AGENTS_PRIVATE.md
+.DS_Store

@@ -1,0 +1,49 @@
+import { hostname } from "node:os";
+import { type Entry, type Link, machineFile } from "../../contracts/gateway/index.ts";
+import { newToken, readMachine, saveMachine } from "../../contracts/gateway/node.ts";
+import { formatAddress } from "../../lib/link/index.ts";
+import { type Joined, joinedAlready, joinGateway } from "./join.ts";
+
+export interface JoinAsMachineOptions {
+  /** Abort to give up on a gateway that does not answer. */
+  signal?: AbortSignal;
+  /** What the device is labelled on the roster: the machine's name if not given. */
+  machine?: string;
+}
+
+/**
+ * Make the machine whose Shrimpy folder is `folder` a device of yours, with
+ * the link of an invitation you asked for. The machine makes its token and
+ * keeps it first, with the gateway's address and the fingerprint of its key,
+ * so that a join whose answer never arrives can be made again with the same
+ * link and finds the same device, as long as it is at the same gateway, by its
+ * address and its key: a token is shown to one gateway only. Its hello goes
+ * only to the key the link names, and shows the gateway the code, the token and
+ * the machine's name, which labels the device, and the folder keeps who the
+ * gateway says it is, so that commands run there are you at that gateway from
+ * then on. A link that names an agent, and a folder that has joined already,
+ * are refused before anything is changed or sent. After that, a gateway that
+ * can't be reached, that doesn't answer before `signal` aborts, that shows
+ * another key or that turns the machine away is a `JoinFailedError`.
+ */
+export async function joinAsMachine(folder: string, link: Link, options: JoinAsMachineOptions = {}): Promise<Joined> {
+  if (link.name !== null) {
+    throw new Error(`The invitation is for an agent called ${link.name}, and not for a device of yours.`);
+  }
+  const saved = readMachine(folder);
+  if (saved?.member !== undefined) {
+    throw new Error(
+      `This machine is ${saved.member.name}'s already, on the gateway at ${formatAddress(saved.gateway)}. ${joinedAlready(machineFile(folder))}`,
+    );
+  }
+  const where = formatAddress(link.address);
+  const gateway: Entry = { ...link.address, fingerprint: link.fingerprint };
+  const same = saved !== undefined && formatAddress(saved.gateway) === where && saved.gateway.fingerprint === link.fingerprint;
+  const token = same ? saved.token : newToken();
+  saveMachine(folder, { token, gateway });
+
+  const who = { kind: "join", name: null, token, code: link.code, machine: options.machine ?? hostname() } as const;
+  const joined = await joinGateway(gateway, who, "this machine", options.signal);
+  saveMachine(folder, { token, gateway, member: { id: joined.member.id, name: joined.member.name } });
+  return joined;
+}

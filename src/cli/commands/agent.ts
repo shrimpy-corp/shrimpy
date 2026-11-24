@@ -1,0 +1,226 @@
+import { basename, dirname } from "node:path";
+import { parseArgs } from "node:util";
+import type { HomeAgent } from "../../agent/index.ts";
+import { checkAgentName, modelWords, parseModelChoice } from "../../contracts/agent/index.ts";
+import { initHome, providerPaths, readEndpoint } from "../../contracts/agent/node.ts";
+import { asError } from "../../lib/errors/index.ts";
+import { homeNamed, isPath, newHome, providersPath } from "../folder/index.ts";
+import { shrimpyCommand } from "../programs/index.ts";
+import { onAgent } from "../talk/index.ts";
+import { checking, expectArguments, parsing, UsageError } from "../usage/index.ts";
+import type { Command } from "./command.ts";
+import { connectIfRunning } from "./connected.ts";
+import { folderDefault } from "./folder-default.ts";
+import { printNext, type Step } from "./next.ts";
+import { leftOutLines, whatItReads } from "./reloaded.ts";
+import {
+  ABOUT_ANOTHER_AGENT,
+  AGENT_OPTION,
+  AN_AGENT,
+  agentToActOn,
+  atHome,
+  ITS_FILES,
+  mayActOn,
+  type Target,
+  WHICH_AGENT,
+} from "./which-agent.ts";
+
+const init: Command = {
+  name: "agent init",
+  usage: "<agent> [--model <provider/id>] [--name <name>]",
+  summary: "Create an agent home. Files that already exist are left as they are.",
+  details:
+    "The agent is named for the folder of its home unless --name gives it another name. Without --model it " +
+    "names no model, and starts with the one in providers/default-model.json in your Shrimpy folder, which " +
+    `is ~/shrimpy or the folder SHRIMPY_DIR names. ${AN_AGENT}`,
+  async run(args, io) {
+    const { values, positionals } = parsing(() =>
+      parseArgs({
+        args,
+        options: { name: { type: "string" }, model: { type: "string" } },
+        allowPositionals: true,
+      }),
+    );
+    const [given] = expectArguments(positionals, ["<agent>"]);
+    const flag = values.model;
+    const model = flag === undefined ? undefined : checking(() => parseModelChoice(flag));
+
+    const home = newHome(given);
+    const name = values.name ?? folderName(home);
+    const { paths, created } = initHome(home, { name, ...(model === undefined ? {} : { model }) });
+    if (created.length === 0) {
+      io.out(`The agent ${name} is already set up in ${paths.root}. Nothing was changed.`);
+      return 0;
+    }
+    // A home in the Shrimpy folder is found by its name, and one anywhere else by its path.
+    const named = !isPath(given);
+    // Where an agent's model and its access come from: its own files first, then the Shrimpy folder's providers/.
+    const folder = providerPaths(providersPath());
+    const shared = model === undefined ? folderDefault(folder.defaultModel) : undefined;
+    io.out(
+      model !== undefined
+        ? `Created the agent ${name} in ${paths.root}, with the model ${modelWords(model)}.`
+        : shared !== undefined
+          ? `Created the agent ${name} in ${paths.root}. It names no model, so it starts with ${modelWords(shared)}, your Shrimpy folder's default.`
+          : `Created the agent ${name} in ${paths.root}. It names no model, so it starts with the one in ${folder.defaultModel}.`,
+    );
+    const own = dirname(paths.models);
+    const steps: Step[] = [];
+    if (model !== undefined) {
+      steps.push([
+        `Give ${name} access to its model's provider. This signs in for every agent in your Shrimpy folder, ` +
+          "unless it is signed in already:",
+        { run: "shrimpy login" },
+        `Or, for ${name} alone, declare a server in models.json or add a key to auth.json in ${own}.`,
+      ]);
+    } else if (shared === undefined) {
+      // A folder that has a default model was set up for its agents already, and starting says what is missing if it wasn't.
+      steps.push([
+        `Choose ${name}'s model and give it access. This signs in to a provider for every agent in your Shrimpy ` +
+          "folder, and asks which model they start with:",
+        { run: "shrimpy login" },
+        `Or, for ${name} alone, name a model under "model" in ${paths.config}, and declare a server in ` +
+          `models.json or add a key to auth.json in ${own}.`,
+      ]);
+    }
+    steps.push(
+      [`Say who ${name} is in ${paths.soul}. It starts with a few plain defaults that work as they are.`],
+      named
+        ? [`If Shrimpy is running, ${name} starts by itself in a few seconds. If it isn't, start Shrimpy:`, { run: "shrimpy up" }]
+        : [
+            "Start it:",
+            { run: `shrimpy up ${paths.root}` },
+            "Or, if Shrimpy is already running, add the agent to it:",
+            { run: `shrimpy agent serve ${paths.root}` },
+          ],
+    );
+    printNext(io, steps);
+    return 0;
+  },
+};
+
+/** The name an agent gets when `--name` gives none: the name of its home's folder, if an agent can have that name. */
+function folderName(home: string): string {
+  const name = basename(home);
+  try {
+    checkAgentName(name);
+  } catch (error) {
+    throw new UsageError(
+      `${asError(error).message} An agent is named for its folder; --name gives it a name that differs from its folder's.`,
+    );
+  }
+  return name;
+}
+
+const serve: Command = {
+  name: "agent serve",
+  usage: "<agent> [--now]",
+  summary: "Run the agent in the foreground until it is told to stop. shrimpy up starts it for you.",
+  details:
+    "Prints one JSON line when it is listening. What the agent's home doesn't declare or hold, such as a " +
+    "model server or a sign-in, it takes from providers/ in your Shrimpy folder, which is ~/shrimpy or the " +
+    "folder SHRIMPY_DIR names. SIGTERM or Ctrl+C stops it: it stops taking input, gives " +
+    "running turns up to five seconds to finish, then closes, and work that did not finish resumes at the " +
+    `next start. --now skips the wait, and so does a second signal during it. ${AN_AGENT}`,
+  async run(args, io) {
+    const { values, positionals } = parsing(() =>
+      parseArgs({ args, options: { now: { type: "boolean" } }, allowPositionals: true }),
+    );
+    const [given] = expectArguments(positionals, ["<agent>"]);
+
+    // Listening for stop requests comes first: whoever reads the "listening" line may signal at once.
+    // The first request stops the agent, with a short wait for running turns unless --now is given.
+    // A second request while it waits skips the wait.
+    let agent: HomeAgent | undefined;
+    let requests = 0;
+    let firstRequest = (): void => undefined;
+    const requested = new Promise<void>((resolveRequest) => {
+      firstRequest = resolveRequest;
+    });
+    const stopListening = io.onStop(() => {
+      requests += 1;
+      if (requests === 1) firstRequest();
+      else void agent?.close({ now: true });
+    });
+    try {
+      const home = homeNamed(given);
+      // Loaded here, so that no other command loads the agent program.
+      const { startHomeAgent } = await import("../../agent/index.ts");
+      agent = await startHomeAgent(home, { shrimpy: shrimpyCommand(), providers: providersPath() });
+      io.json({ event: "listening", home: agent.home, ...agent.endpoint });
+      await requested;
+      await agent.close({ now: values.now === true });
+      return 0;
+    } finally {
+      stopListening();
+    }
+  },
+};
+
+const status: Command = {
+  name: "agent status",
+  usage: "[--agent <agent>]",
+  summary: "Say whether the agent is running, and how to reach it.",
+  details:
+    "Prints one JSON line: for an agent named on the roster, its name and whether it is running, and for a home on " +
+    "this machine, the home and whether an agent is running there, with its socket and process when one is. Exits 0 " +
+    `if an agent is running and 1 if not. ${WHICH_AGENT} ${ABOUT_ANOTHER_AGENT}`,
+  async run(args, io) {
+    const { values, positionals } = parsing(() => parseArgs({ args, options: AGENT_OPTION, allowPositionals: true }));
+    expectArguments(positionals, []);
+    const target = agentToActOn(values.agent);
+    const running = await answers(target);
+    const { home } = target;
+    if (home === undefined) io.json({ running, name: target.given });
+    // The endpoint file outlives the agent, so only an answer shows that one is there.
+    else io.json(running ? { running, home, ...readEndpoint(home) } : { running, home });
+    return running ? 0 : 1;
+  },
+};
+
+/**
+ * Whether the agent `target` names answers. Reaching an agent is never
+ * refused, so it is asked for its sessions too, which an agent can refuse
+ * another agent's command: a command run in the shell of another agent is told
+ * so, and not that the agent is there.
+ */
+async function answers(target: Target): Promise<boolean> {
+  const reached = await connectIfRunning(target);
+  if (reached === undefined) return false;
+  try {
+    await onAgent(reached, async () => undefined);
+    return true;
+  } finally {
+    await reached.close().catch(() => undefined);
+  }
+}
+
+const context: Command = {
+  name: "agent context",
+  usage: "[--agent <agent>]",
+  summary: "Preview what an agent would be told, from its home's files as they are now.",
+  details:
+    "Prints the sections the agent's instructions are made of, in order, as a model would get them. It " +
+    "reads the files and starts nothing, so it also works while an agent runs there. A running agent looks " +
+    "at its files every couple of seconds and reads them again when they change, so it has the same within a " +
+    `few seconds of a change. ${WHICH_AGENT} ${ITS_FILES} ${ABOUT_ANOTHER_AGENT}`,
+  async run(args, io) {
+    const { values, positionals } = parsing(() => parseArgs({ args, options: AGENT_OPTION, allowPositionals: true }));
+    expectArguments(positionals, []);
+    const target = await atHome(agentToActOn(values.agent));
+    await mayActOn(target, "Looking at what another agent is told");
+    const { home } = target;
+
+    const { previewHomeContext } = await import("../../agent/index.ts");
+    const { sections, leftOut, ...read } = await previewHomeContext(home);
+    io.out(
+      `Preview of what the agent would be told if it started now, from the files of ${home}. ` +
+        `It would read ${whatItReads(read)}. A running agent reads the same within a few seconds of a change.\n`,
+    );
+    io.out(sections.map((section) => section.text).join("\n\n"));
+    if (leftOut.length > 0) io.out(`\nLeft out:\n${leftOutLines(leftOut).join("\n")}`);
+    return 0;
+  },
+};
+
+export const agentCommands: Command[] = [init, serve, status, context];
