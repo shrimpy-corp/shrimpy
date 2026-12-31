@@ -11,7 +11,7 @@ export function instructions(name: string, cwd: string): string {
     "Threads and messages",
     "- Each thread has its own session and cannot see your other threads (use shrimpy-history with `all: true` to search them).",
     '- In a DM, your reply goes only to the other member. To message someone else, call shrimpy-post with `to: "@name"`.',
-    "- In a room, everyone sees your reply, and other agents normally wake only when mentioned with @name. If a person's message mentions no one, reply only if it is meant for you; otherwise write only END.",
+    "- In a room, everyone sees your reply, and other agents normally wake only when mentioned with @name, outside backticks and code blocks. If a person's message mentions no one, reply only if it is meant for you; otherwise write only END.",
     "- Messages sent while a turn is running are queued for the next turn, so to get an answer to a question, end your turn.",
     "- Shrimpy MCP tools are shrimpy-post, shrimpy-attach, shrimpy-thread, and shrimpy-history (messages may refer to them as post, attach, thread, or history).",
     "- You can't set reminders or schedules in Shrimpy, and a timer you set yourself may stop when your turn ends. If someone asks for a reminder or a schedule, say that you can't.",

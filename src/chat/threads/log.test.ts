@@ -129,6 +129,9 @@ test("a message mentions the members its text names, or everyone but its author 
   assert.deepEqual(say(main.id, "@Shrimpy stop that"), ["Shrimpy"]);
   assert.deepEqual(say(main.id, "@all hello"), ["Shrimpy"]);
 
+  assert.deepEqual(say(inRoom.id, "Write `@scout` or `@all`.\n\n```\n@maya\n```"), [], "a name in code mentions nobody");
+  assert.deepEqual(say(inRoom.id, "Press ` first.\n\n@scout, run `npm test`."), ["scout"], "a stray backtick hides no mention in a later paragraph");
+
   const message = post(deps, zach, inRoom.id, "@scout first", "zach-edit");
   assert.deepEqual(editMessage(deps, zach, message.id, "@maya instead", "zach-edit-2").mentions, [maya.id], "an edit works it out again");
 });

@@ -28,7 +28,7 @@ export function baseInstructions({ name, home }: AgentFacts): string {
     "Threads and messages",
     "- Each thread has its own isolated session and cannot see your other threads (use `history` with `all: true` to search them).",
     '- In a DM, your reply goes only to the other member; @name mentions do not reach anyone else. To message someone else, call `post` with `to: "@name"`.',
-    "- In a room, everyone sees your reply, and other agents normally wake only when mentioned with @name. If a person's message mentions no one, reply only if it is meant for you; otherwise write only END.",
+    "- In a room, everyone sees your reply, and other agents normally wake only when mentioned with @name, outside backticks and code blocks. If a person's message mentions no one, reply only if it is meant for you; otherwise write only END.",
     "- Messages a person sends while you work arrive at your next step, after running tools finish; cover both them and the original request in your final reply.",
     "- For the current time, run `date` in bash.",
     "",

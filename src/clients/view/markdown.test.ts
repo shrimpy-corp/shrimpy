@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mentionsOf } from "../../contracts/chat/index.ts";
 import { plain } from "../../lib/plain/index.ts";
 import { type HomeLinks, type Md, markdown } from "./markdown.ts";
 
@@ -113,6 +114,28 @@ test("what a search found is told apart from what a note's writer marked, and a 
   assert.equal(all.filter((each) => each.tag === "found").length, 2, "what was found, in the writer's mark too");
   assert.deepEqual(all.filter((each) => each.tag === "mention").map((each) => [text(each.children), each.pigment]), [["@scout", "sky"]]);
   assert.deepEqual(all.filter((each) => each.tag === "span").map((each) => [text(each.children), each.pigment]), [["high", undefined]]);
+});
+
+test("the mentions highlighted in a message are the ones that wake an agent, and none is in code", () => {
+  const fence = "```";
+  const messages: [string, number][] = [
+    ["Ask `@scout`, or ``a ` and @scout``.", 0],
+    ["In code, `@scout`; for real, @scout.", 1],
+    [`${fence}sh\n@scout\n\n@scout\n${fence}\n@scout`, 1],
+    [`~~~\n@scout\n~~~\n@scout`, 1],
+    [`1. Run\n   ${fence}\n   a\n\n   @scout\n   ${fence}\n2. Ask @scout`, 1],
+    [`- ${fence}\n  a\n\n  @scout\n  ${fence}\n\n@scout`, 1],
+    [`> ${fence}\n> @scout\n> ${fence}\n\n@scout`, 1],
+    [`${fence}\n@scout`, 0],
+    ["Press ` first.\n\n@scout, run `npm test`.", 1],
+    ["Broken `over\ntwo lines` @scout `a`", 1],
+    ["\\`@scout\\`", 1],
+  ];
+  const mentions = [{ name: "scout", look: { sigil: [], pigment: "sky" as const } }];
+  for (const [message, count] of messages) {
+    assert.equal(mentionsOf(message, "scout").length, count, `wakes: ${message}`);
+    assert.equal(elements(markdown(message, { mentions })).filter((each) => each.tag === "mention").length, count, `highlighted: ${message}`);
+  }
 });
 
 test("a link or a picture of an agent's home is found by its path or by its name, and one to nothing says so", () => {

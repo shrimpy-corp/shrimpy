@@ -7,21 +7,29 @@ const EVERYONE = "all";
 const BEFORE_A_MENTION = /[\p{L}\p{N}_]/u;
 const INSIDE_A_NAME = /[\p{L}\p{N}_-]/u;
 
+// A fenced block, which can sit in a quote or a list item, up to its closing fence or the end of the text.
+const FENCED = /^(?:[ \t>]|(?:[*+-]|\d+[.)])[ \t])*(?<fence>`{3,}|~{3,})[^`\n]*$(?:[\s\S]*?^[ \t>]*\k<fence>[`~]*[ \t]*$|[\s\S]*)/;
+// A code span ends at as many backticks as it starts with. It can't contain a blank line, so a stray backtick doesn't pair with one in a later paragraph.
+const CODE_SPAN = /(?<![\\`])(?<ticks>`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\k<ticks>(?!`)/;
+const CODE = new RegExp(`${FENCED.source}|${CODE_SPAN.source}`, "gm");
+
 /**
  * Where `text` says `@name`, whatever the case, as where each starts and ends:
- * on its own, not inside an address like `maya@host` or a longer name like
- * `@mayamaya`. A full stop after it is the end of a sentence, not the start of
- * another name.
+ * on its own, not inside code, an address like `maya@host` or a longer name
+ * like `@mayamaya`. A full stop after it is the end of a sentence, not the
+ * start of another name.
  */
 export function mentionsOf(text: string, name: string): { start: number; end: number }[] {
   const key = nameKey(name);
+  // Spaces of the same length replace code, so that positions stay those of `text`.
+  const prose = text.replace(CODE, (code) => " ".repeat(code.length));
   const found: { start: number; end: number }[] = [];
-  for (let start = text.indexOf("@"); start !== -1; start = text.indexOf("@", start + 1)) {
+  for (let start = prose.indexOf("@"); start !== -1; start = prose.indexOf("@", start + 1)) {
     const end = start + 1 + name.length;
-    if (nameKey(text.slice(start + 1, end)) !== key) continue;
-    if (start > 0 && BEFORE_A_MENTION.test(text.charAt(start - 1))) continue;
-    const next = text.charAt(end);
-    if (INSIDE_A_NAME.test(next) || (next === "." && INSIDE_A_NAME.test(text.charAt(end + 1)))) continue;
+    if (nameKey(prose.slice(start + 1, end)) !== key) continue;
+    if (start > 0 && BEFORE_A_MENTION.test(prose.charAt(start - 1))) continue;
+    const next = prose.charAt(end);
+    if (INSIDE_A_NAME.test(next) || (next === "." && INSIDE_A_NAME.test(prose.charAt(end + 1)))) continue;
     found.push({ start, end });
   }
   return found;

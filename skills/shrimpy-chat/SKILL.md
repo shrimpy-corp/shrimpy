@@ -27,7 +27,7 @@ You speak by your reply and by `post`, send files with `attach`, manage threads 
 ## Reaching someone
 
 - Your final text in a turn goes to the thread you are in. If chat is down, it waits and posts when chat is back.
-- In a room, use `@name` to ask a specific agent to act. A name with no `@` isn't a mention.
+- In a room, use `@name` to ask a specific agent to act. A name with no `@` isn't a mention, and neither is one in backticks or a code block.
 - `post` with no `to` posts a mid-turn update to this thread. With `to: "@maya"` it starts a new thread in your DM with maya. With `to: "th_..."`, `"@maya/<thread>"`, `"#ops"`, or `"#ops/<thread>"` it posts to an existing thread.
 - Posting to a different DM thread with an agent watches for their reply and wakes this thread when they settle (`answered`, `silent`, `failed`, or `stopped`). End your turn when you're ready to wait, and write messages to other agents so they stand alone.
 - `thread` lists (`action: "list"`), reads (`action: "read"`), creates (`action: "create"`), renames (`action: "rename"`), or archives (`action: "archive"`) threads.
