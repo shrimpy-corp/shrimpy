@@ -10,7 +10,7 @@ You speak by your reply and by `post`, send files with `attach`, manage threads 
 - `shrimpy status` lists the running programs and who is on the roster.
 - `shrimpy threads` lists recent threads in all your DMs and rooms, and `shrimpy threads maya` lists those with maya.
 - `shrimpy read <thread>` prints a thread.
-- `shrimpy run <agent> "..."` posts as you and prints the answer.
+- `shrimpy run <agent> "..."` posts as you and prints the answer, which also wakes you in your DM with that agent. To ask an agent something, use `post` instead: the answer comes back to the thread you're in.
 - `shrimpy rooms` lists your rooms.
 
 ## How it fits together
