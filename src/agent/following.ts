@@ -96,9 +96,9 @@ export interface HomeParts {
  * Reading the home: its instructions, context files and skills, its triggers,
  * and from its `agent.json` its model, its effort, its environment variables,
  * what wakes it, its sigil and its pigment, and the files it could not use, which
- * are said. When the home names another model or effort, every session follows it
- * from its next request. A model that can't be used is named, and the sessions
- * keep the one they follow.
+ * are said. When the home names another model or effort, every session without
+ * one of its own follows it from its next request. A model that can't be used is
+ * named, and the sessions keep the one they follow.
  */
 export function homeReader(parts: HomeParts): () => Promise<Reloaded> {
   const told = keepLeftOut({ home: parts.home, report: parts.report });
@@ -135,9 +135,9 @@ function configOf(home: string): LoadedHome | Error {
 }
 
 /**
- * Have every session follow the model and the effort that `config` names. The
- * model counts as changed too when it is named somewhere else: in agent.json
- * where it was the folder's default, or the other way round.
+ * Have every session without a model or an effort of its own follow those that
+ * `config` names. The model counts as changed too when it is named somewhere
+ * else: in agent.json where it was the folder's default, or the other way round.
  */
 async function followConfig(parts: HomeParts, config: LoadedHome | Error): Promise<{ changedFrom: Reloaded["changedFrom"]; leftOut: LeftOut[] }> {
   const { sessions } = parts;

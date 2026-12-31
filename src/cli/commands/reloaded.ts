@@ -24,7 +24,7 @@ export function whatItReads({ soul, workspace, files, skills, triggers }: Read):
 
 /** What a reload that changed the agent's default model says: the model it is now, and the one it replaced. */
 const modelLine = (now: ModelId, was: ModelId): string =>
-  `Its default model is now ${modelWords(now)}, not ${modelWords(was)}. Each session uses it from its next request.`;
+  `Its default model is now ${modelWords(now)}, not ${modelWords(was)}. Threads without a model of their own use it from their next request.`;
 
 /** The files an agent could not use, one to a line, each with why. */
 export function leftOutLines(leftOut: readonly { file: string; reason: string }[]): string[] {

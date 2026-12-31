@@ -1,4 +1,4 @@
-import { type ConversationId, defineDoc } from "@earendil-works/pi-durable";
+import { type ConversationId, defineDoc, type ModelRef } from "@earendil-works/pi-durable";
 import type { Effort } from "../../contracts/agent/index.ts";
 import type { TriggerDefinition } from "../../contracts/agent/node.ts";
 import { newId } from "../../lib/ids/index.ts";
@@ -42,6 +42,8 @@ export type SessionRecord = {
   shown: Record<string, string>;
   /** Where the thread is, as chat last said. */
   place?: Place;
+  /** Per-thread model override set via `/model`. */
+  model?: ModelRef;
   /** Per-thread reasoning effort override set via `/effort`. */
   effort?: Effort;
 };
@@ -49,11 +51,11 @@ export type SessionRecord = {
 /** Every session the agent has, by its thread ID. */
 export const SessionsDoc = defineDoc<{ sessions: Record<string, SessionRecord> }>({
   kind: "shrimpy.sessions",
-  version: 5,
+  version: 6,
   scope: "session",
   initial: () => ({ sessions: {} }),
   migrate(value, fromVersion) {
-    if (fromVersion === 4) return value as { sessions: Record<string, SessionRecord> };
+    if (fromVersion === 4 || fromVersion === 5) return value as { sessions: Record<string, SessionRecord> };
     throw new Error(`Unsupported shrimpy.sessions migration from version ${String(fromVersion)}`);
   },
   checkpointWhen: () => false,

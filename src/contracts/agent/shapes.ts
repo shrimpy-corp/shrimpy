@@ -490,12 +490,9 @@ export const SessionStatusSchema = obj({
   model: union([ModelIdSchema, nul()]),
   /**
    * Whether `model` is one the session was given, by a person's `/model` in its
-   * thread, and not the model the agent's home names, which every session
-   * follows until it is given another. A session that was given the home's own
-   * model follows the home, so this is false for it too. A session's own model
-   * lasts until the agent is started again, when every session follows the home,
-   * or until a reload finds the home naming another model, when every session
-   * follows that one. A reload that finds the same model leaves it alone.
+   * thread, and not the model the agent's home names. A session keeps its own
+   * model when the agent starts again and when the home names another, until
+   * `/model default`. This is false while its own model is the one the home names.
    */
   ownModel: bool(),
   usage: obj({ input: num(), output: num(), cost: num() }),

@@ -175,6 +175,8 @@ export function createAdmissions(
         const { conversationId } = session;
         const had = (await tx.doc(AgentDoc, conversationId)).model;
         const before = had === undefined ? idOf(defaults.model) : idOf(had);
+        if (model === null) delete session.model;
+        else session.model = wanted;
         await configure(tx, conversationId, { model: wanted });
         return { before, now: idOf(wanted) };
       }, context);

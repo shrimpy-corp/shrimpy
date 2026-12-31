@@ -92,9 +92,8 @@ export interface Sessions {
   applyDefaults(): Promise<void>;
   /**
    * Have every session follow the model and the effort the home names now, in
-   * one commit, so that no request has one without the other. When only the
-   * effort is another, the sessions keep their models. A session with an effort
-   * of its own keeps that.
+   * one commit, so that no request has one without the other. A session with a
+   * model or an effort of its own keeps that.
    */
   followHome(home: HomeModel, effort: Effort): Promise<void>;
 }
@@ -148,7 +147,7 @@ export function createSessions(harness: Harness, start: SessionDefaults, models:
     await harness.commit(async (tx) => {
       const sessions = (await tx.doc(SessionsDoc)).sessions;
       for (const session of Object.values(sessions)) {
-        await configure(tx, session.conversationId, sessionAgent(defaults, session.effort));
+        await configure(tx, session.conversationId, sessionAgent(defaults, session));
       }
     }, context);
   };
@@ -319,24 +318,18 @@ export function createSessions(harness: Harness, start: SessionDefaults, models:
 
     async followHome(home, effort) {
       const [modelBefore, effortBefore] = [homeModel, homeEffort];
-      const another = home.model.provider !== modelBefore.model.provider || home.model.modelId !== modelBefore.model.modelId;
+      const another =
+        home.model.provider !== modelBefore.model.provider || home.model.modelId !== modelBefore.model.modelId || effort !== effortBefore;
       homeModel = home;
       homeEffort = effort;
       try {
         if (another) await applyDefaults();
-        else if (effort !== effortBefore) {
-          await harness.commit(async (tx) => {
-            for (const session of Object.values((await tx.doc(SessionsDoc)).sessions)) {
-              if (session.effort === undefined) await configure(tx, session.conversationId, { thinkingLevel: effort });
-            }
-          }, context);
-        }
       } catch (error) {
         homeModel = modelBefore;
         homeEffort = effortBefore;
         throw error;
       }
-      if (another || home.fromHome !== modelBefore.fromHome || effort !== effortBefore) for (const changed of homeChanged) changed();
+      if (another || home.fromHome !== modelBefore.fromHome) for (const changed of homeChanged) changed();
     },
   };
   return sessions;

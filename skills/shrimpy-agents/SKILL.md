@@ -64,7 +64,7 @@ A running agent looks at its files every couple of seconds and reads again what 
 
 `shrimpy agent context` shows what an agent would be told if it started now, and names any instruction, skill or trigger file it can't use. It reads the files and starts nothing, so it is how to check a change.
 
-A change to the `model` in `agent.json`, to `models.json` or to `default-model.json` is picked up the same way: every session uses the new model with its next request, and a model the agent can't use is left out and the old one kept. A change to `effort` in `agent.json` also applies from the next request. A key or sign-in in `auth.json` is read at every request.
+A change to the `model` in `agent.json`, to `models.json` or to `default-model.json` is picked up the same way: sessions use the new model with their next request, and a model the agent can't use is left out and the old one kept. A change to `effort` in `agent.json` also applies from the next request. A thread where someone set its own model with `/model`, or its own effort with `/effort`, keeps that. A key or sign-in in `auth.json` is read at every request.
 
 `env` in `agent.json` sets environment variables, as `"env": {"GIT_AUTHOR_NAME": "scout"}`. The agent's shell commands, background processes and trigger checks get them, from the next command after a change. Claude Code and `agy` get them for the whole program, from the next turn. Values are strings used as written, so `$NAME` isn't expanded. `PATH` can't be set. Don't put keys or tokens in `env`, because `agent.json` is committed when a home is in Git.
 

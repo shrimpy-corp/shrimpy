@@ -527,44 +527,47 @@ test("sessions reason at medium effort until agent.json names another, which the
   await person.ask("four");
   assert.deepEqual(sent(), ["qwen", "high"], "a start sets the effort of sessions made before it");
   await person.askIn(side.id, "five");
-  assert.deepEqual(sent(), ["qwen", "low"], "and a thread's own effort outlasts it");
+  assert.deepEqual(sent(), ["llama", "low"], "and a thread's own model and effort outlast it");
 });
 
-test("a thread's own model lasts until the home names another model or the agent starts again", { timeout }, async (t) => {
+test("a thread keeps its own model over a restart and a change of the home's model, until /model default", { timeout }, async (t) => {
   const paths = newHome(t, { local: several });
   const requests = stubChatCompletions(t, "Ok");
   await startNetwork(t);
-  const first = await startAt(t, paths.root);
+  let agent = await startAt(t, paths.root);
+  const restart = async (): Promise<void> => {
+    await agent.close();
+    agent = await startAt(t, paths.root);
+  };
+  const reload = async () => {
+    const connection = await connectAgent(t, paths.root);
+    const reloaded = await connection.reload();
+    await connection.close();
+    return reloaded;
+  };
   const person = await talkToAgent(t, "scout");
   const side = await person.newThread();
-  const connection = await connectAgent(t, paths.root);
-  t.after(() => connection.close());
+  /** The models that the first thread and the side thread run on. */
+  const used = async () => {
+    await person.ask("main");
+    await person.askIn(side.id, "side");
+    return requests.slice(-2).map((request) => request.body.model);
+  };
 
-  await person.ask("/model local/llama");
   await person.askIn(side.id, "/model local/mistral");
-  assert.equal((await connection.reload()).changedFrom, null);
-  await person.ask("main");
-  await person.askIn(side.id, "side");
+  assert.deepEqual(await used(), ["qwen", "mistral"]);
+  await restart();
+  assert.deepEqual(await used(), ["qwen", "mistral"], "after a restart");
 
-  // The home names mistral now, which one thread was given already, and the other follows it.
-  nameModel(paths, "local", "mistral");
-  assert.deepEqual((await connection.reload()).changedFrom, { provider: "local", id: "qwen" });
-  await person.ask("main");
-  await person.askIn(side.id, "side");
+  nameModel(paths, "local", "llama");
+  assert.deepEqual((await reload()).changedFrom, { provider: "local", id: "qwen" });
+  assert.deepEqual(await used(), ["llama", "mistral"], "after the home names another model");
 
-  await person.ask("/model local/llama");
-  await first.close();
-  await startAt(t, paths.root);
-  await person.ask("after the start");
-
-  assert.deepEqual(requests.map((request) => request.body.model), [
-    // The reload that changed nothing left what the threads were given.
-    "llama", "mistral",
-    // The home names mistral.
-    "mistral", "mistral",
-    // And a start follows the home, whatever a thread was given.
-    "mistral",
-  ]);
+  await person.askIn(side.id, "/model default");
+  assert.deepEqual(await used(), ["llama", "llama"]);
+  nameModel(paths, "local", "qwen");
+  await restart();
+  assert.deepEqual(await used(), ["qwen", "qwen"], "and after /model default the thread follows the home again");
 });
 
 test("an agent says which models it can use now and which one its sessions follow", { timeout }, async (t) => {
