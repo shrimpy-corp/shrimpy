@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { type Mode, on, SHRIMP, widthOf, type Wool, WOOLS, WORDMARK } from "../../src/clients/look/index.ts";
 import { WALKER } from "../../src/clients/web/glyphs.ts";
-import { drawLighthouse, FROM_RIGHT, rockOf } from "../../src/clients/web/lighthouse.ts";
+import { BEATS, drawLighthouse, FROM_RIGHT, rockOf } from "../../src/clients/web/lighthouse.ts";
 import { flecks } from "../../src/clients/web/stitches.ts";
 import { lookFromId } from "../../src/contracts/agent/sigil.ts";
 
@@ -270,15 +270,16 @@ function tide(plate: Plate, hz: number, rock?: { from: number; to: number }): vo
   for (let x = 0; x < w; x += 2) if (rock === undefined || x <= rock.from || x >= rock.to) horizon.put(x, hz, wool.tide2);
 }
 
+/** The lighthouse with its lamp working and its beam turning, a part of the plate for each beat of a turn. */
 function lighthouse(plate: Plate, hz: number, cx: number, left: number): void {
   const reach = { left: cx - left - 2, right: plate.w - cx - 4 };
-  for (let tick = 0; tick < 6; tick++) {
-    const cells = plate.part(`b b${String(tick)}`, tick > 0);
-    drawLighthouse((x, y, color, alpha = 1) => cells.put(x, y, color, Math.round(alpha * 100) / 100), plate.wool, { cx, hz, working: true, fresh: true, tick, reach });
+  const turn = 6 * BEATS;
+  plate.styles.push(`.b{animation:b 3s step-end infinite}@keyframes b{0%{opacity:1}${String(100 / turn)}%{opacity:0}}`);
+  for (let beat = 0; beat < turn; beat++) {
+    const cells = plate.part(`b b${String(beat)}`, beat > 0);
+    drawLighthouse((x, y, color, alpha = 1) => cells.put(x, y, color, Math.round(alpha * 100) / 100), plate.mode, { cx, hz, connected: true, working: true, fresh: true, beat, reach });
+    if (beat > 0) plate.styles.push(`.b${String(beat)}{opacity:0;animation-delay:${String((beat - turn) / 8)}s}`);
   }
-  plate.styles.push(
-    ".b{animation:b 3s step-end infinite}.b1{opacity:0;animation-delay:-2.5s}.b2{opacity:0;animation-delay:-2s}.b3{opacity:0;animation-delay:-1.5s}.b4{opacity:0;animation-delay:-1s}.b5{opacity:0;animation-delay:-.5s}@keyframes b{0%{opacity:1}16.67%{opacity:0}}",
-  );
 }
 
 /** The shrimp and the wordmark side by side, each pixel `scale` stitches, with the shrimp's top left at `left` and `top`. */
