@@ -8,7 +8,7 @@ import type { ClientState } from "../state/index.ts";
 import { EMPTY, type Fact, LABELS, type OnceCard, type PageLevel, type ProcessCard, type TriggerCard } from "../view/index.ts";
 import { Glyph, Lamp, Relief } from "./marks.tsx";
 import { Head, Notes } from "./thread.tsx";
-import { backFrom, CONTROLS, NEW_THREAD, switchTriggerTitle } from "./words.ts";
+import { CONTROLS, NEW_THREAD, switchTriggerTitle } from "./words.ts";
 
 function FactRow({ fact }: { fact: Fact }) {
   const value = fact.code ? <code>{fact.value}</code> : <span>{fact.value}</span>;
@@ -184,6 +184,7 @@ interface PageViewProps {
   /** The agent is reached, so what is read of its home is read again once it is. */
   reached: boolean;
   retry: string | undefined;
+  backLabel: string;
   back: () => void;
   start: () => void;
   choose: (path: string) => void;
@@ -191,7 +192,7 @@ interface PageViewProps {
 }
 
 /** The page of the agent whose list is open. Its triggers' files are read again each time it is shown, and when a trigger comes or goes. */
-export function PageView({ state, page, startable, small, reached, retry, back, start, choose, jump }: PageViewProps) {
+export function PageView({ state, page, startable, small, reached, retry, backLabel, back, start, choose, jump }: PageViewProps) {
   const [openTails, setOpenTails] = useState<ReadonlySet<string>>(() => new Set());
   const triggers = (page.triggers ?? []).map((card) => card.path).join("\n");
   useEffect(() => {
@@ -222,7 +223,7 @@ export function PageView({ state, page, startable, small, reached, retry, back, 
     <>
       <Head
         back={back}
-        backLabel={backFrom("threads", page.name)}
+        backLabel={backLabel}
         acts={
           startable ? (
             <button class="ib" type="button" title={NEW_THREAD} aria-label={NEW_THREAD} onClick={start}>

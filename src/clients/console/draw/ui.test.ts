@@ -2190,6 +2190,41 @@ test("wake lines stack without blank gaps, expand brought output on Ctrl+O, and 
   assert.ok(drawn().includes("▏ snapshot ok") && drawn().includes("▏ FAIL suite.test.ts"), drawn());
 });
 
+test("a click on an agent's name in a room opens its page, and going back returns to the thread with what was typed", { timeout: 30_000 }, async (t) => {
+  const rig = await startRig(t, { agents: ["scout", "mechanic"] });
+  const person = await rig.person();
+  const room = await person.createRoom("ops", [(await rig.member("scout")).id, (await rig.member("mechanic")).id]);
+  const thread = await person.createThread(room.id, null);
+  await (await rig.asAgent("scout")).post(thread.id, "The disk is full.");
+  await (await rig.asAgent("mechanic")).post(thread.id, "I freed some space.");
+  const terminal = new FakeTerminal(150, 40);
+  const screens: Screen[] = [];
+  const drawing = startDrawing({ state: rig.state, terminal, quitWindowMs: 60_000, onDraw: (screen) => void screens.push(screen) });
+  stopAfter(t, () => drawing.stop());
+  const lines = (): string[] => visible(drawing.render());
+  await rig.until((model) => model.rooms[room.id]?.threads.some((each) => each.id === thread.id) === true, "the room");
+  rig.state.selectRoom(room.id);
+  rig.state.openThread(thread.id);
+  await rig.until((model) => model.thread?.messages.length === 2, "the thread");
+  terminal.type("half a thought");
+
+  for (const [agent, text, back] of [["scout", "The disk is full.", ESC], ["mechanic", "I freed some space.", LEFT]] as const) {
+    // The list has the first message's text too, so the thread's own line is the last with it.
+    const row = lines().findLastIndex((line) => line.split("│").at(-1)?.includes(text)) - 1;
+    const name = lines()[row]!.indexOf(agent, lines()[row]!.lastIndexOf("│"));
+    for (const each of click(name + `${agent}  `.length, row)) terminal.type(each);
+    assert.equal(screens.at(-1)?.kind, "thread", "a click on the time beside the name opens nothing");
+    for (const each of click(name + agent.length - 1, row)) terminal.type(each);
+    const screen = screens.at(-1);
+    assert.ok(screen?.kind === "page" && screen.name === agent, lines().join("\n"));
+
+    terminal.type(back);
+    assert.deepEqual(rig.state.model().open.list, { kind: "room", id: room.id });
+    assert.equal(rig.state.model().open.item?.thread, thread.id);
+    await until(() => shows(lines(), "half a thought") && lines().some((line) => line.includes("I freed some space.")), "the thread as it was");
+  }
+});
+
 test("dock triggers, thread-control commands in autocomplete, and /stop still-going notice", async (t) => {
   const pausedTrigger = { name: "nightly", schedule: { cron: "0 3 * * *", timezone: "UTC" }, thread: "th_1", on: false, next: null, last: null, lastCheck: null };
   const activeTrigger = { ...pausedTrigger, name: "hourly", on: true, next: at(16, 0) };

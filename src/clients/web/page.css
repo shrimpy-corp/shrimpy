@@ -358,7 +358,8 @@ div.frow.dir { gap: 0; padding: 0; }
 .path .rest { font-family: var(--mono); font-size: 13.5px; }
 .path .crumb { color: var(--ink-2); }
 .path .crumb.who { font-weight: 600; color: var(--who-ink, var(--ink)); }
-.path .crumb:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+/* An agent's name over its message opens its page, and is underlined like a part of a path. */
+.path .crumb:hover, .msg button.who:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .path .sep { padding: 0 0.3em; color: var(--ink-3); }
 .prose a[role="link"] { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; color: var(--link-ink); cursor: pointer; }
 .doc > :first-child { margin-top: 0; }
@@ -438,7 +439,9 @@ div.frow.dir { gap: 0; padding: 0; }
 .col { max-width: var(--measure); margin: 0 auto; padding: 18px 28px 14px; }
 .msg { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; padding: 8px 0 3px; }
 .msg.cont { padding-top: 1px; }
-.msg > .sigil { margin-top: 2px; }
+.msg > .sigil, .msg > .face { margin-top: 2px; }
+.msg > .face { align-self: start; height: 24px; }
+.msg > .face, .msg button.who { position: relative; }
 .msg header { display: flex; align-items: baseline; gap: 9px; line-height: 1.35; }
 .msg .who { font-weight: 600; color: var(--who-ink, var(--ink)); }
 .msg time, .edited { font: 400 var(--t-meta)/1 var(--mono); color: var(--ink-3); }
@@ -850,6 +853,8 @@ button.srow:hover { color: var(--ink); }
 /* --- A device that is typed on by touch: a phone, a tablet ---------------- */
 
 @media (pointer: coarse) {
+  /* A larger area to tap around an agent's name and its sigil, but not over the message under them. */
+  .msg > .face::after, .msg button.who::after { content: ""; position: absolute; inset: -8px -8px 0; }
   /* The line of keys is for a keyboard, and Enter doesn't send here. */
   .keys { display: none; }
   /* iOS zooms the page in when an input with text under 16px takes the focus. From 720 wide the text is 15px, so the message input is a phone's there too. */

@@ -24,6 +24,7 @@ import {
   notAttachable,
   type Open,
   openThreadOf,
+  type Place,
   placeKey,
   placeOfThread,
   processOutputKey,
@@ -376,8 +377,31 @@ export function startDrawing(options: DrawingOptions): Drawing {
   /** Put the agent's page where the thread was, and the keys on it, closing what was open in the list. */
   function openPage(): void {
     pageChosen = true;
+    pageFrom = undefined;
     state.closeItem();
     homeKeys.close();
+    go("item");
+  }
+
+  /** Open the page of the agent with member ID `agent` from the open thread, which going back returns to. */
+  function openPageOf(agent: string): void {
+    const { list, item } = frame.model.open;
+    state.selectAgent(agent);
+    landing = false;
+    frame.chosen.list = undefined;
+    openPage();
+    if (list !== undefined && item?.thread !== undefined) pageFrom = { list, thread: item.thread };
+  }
+
+  /** Open the thread the agent's page was opened from again, in the list it was open in. */
+  function returnTo({ list, thread }: { list: Place; thread: string }): void {
+    pageFrom = undefined;
+    if (list.kind === "agent") state.openFrom(list.id, thread);
+    else {
+      if (list.kind === "room") state.selectRoom(list.id);
+      else state.selectReadOnly(list.id);
+      state.openThread(thread);
+    }
     go("item");
   }
 
@@ -436,6 +460,7 @@ export function startDrawing(options: DrawingOptions): Drawing {
       openTarget,
       doc: { open: (target) => homeKeys.openTarget(target), picture: homePicture(state, pictures) },
       jump: jumpTo,
+      openPage: openPageOf,
       latest: () => showLatest(),
       files: fileDrawing(state, pictures),
       sessionFiles: fileDrawing(state, pictures, "view"),
@@ -576,6 +601,8 @@ export function startDrawing(options: DrawingOptions): Drawing {
   let landing = false;
   // The person chose the agent's name on its list, which is otherwise chosen only while the list has no thread.
   let pageChosen = false;
+  // The thread the agent's page was opened from, by the agent's name over a message.
+  let pageFrom: { list: Place; thread: string } | undefined;
   // The result of a search the person chose since they last typed in it. Until then the keys are on the first one.
   let resultChosen: string | undefined;
   let focused: Component | null | undefined;
@@ -758,12 +785,14 @@ export function startDrawing(options: DrawingOptions): Drawing {
 
   /**
    * Go back a level: from a file or folder of an agent's home to what was open
-   * before it, or else to the files tab; from what is open to its list and from
-   * a list to the agents and rooms.
+   * before it, or else to the files tab; from an agent's page to the thread it
+   * was opened from; from anything else open to its list, and from a list to
+   * the agents and rooms.
    */
   function back(): void {
     if (homeKeys.back()) return;
-    if (frame.front === "item") go("list");
+    if (frame.front === "item" && pageShown(frame.model) && pageFrom !== undefined) returnTo(pageFrom);
+    else if (frame.front === "item") go("list");
     else if (frame.front === "list") {
       if (frame.model.search !== undefined) state.closeSearch();
       go("agents");

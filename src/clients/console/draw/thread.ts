@@ -104,6 +104,7 @@ export interface ConversationActions {
   openTarget: (target: PageTarget) => void;
   doc: DocActions;
   jump: (agent: string, threadId: string) => void;
+  openPage: (agent: string) => void;
   latest: () => void;
   files: FileDrawing;
   sessionFiles: FileDrawing;
@@ -116,8 +117,8 @@ export interface ConversationActions {
  * the agent's page or a file of its home; and while nothing is open in another
  * list, a picture pressed into the pane and what to pick. It fills what the
  * head, the dock and the input leave of the pane, and dims while what it shows
- * may be out of date. A click on a selectable page row or an answer wake line
- * opens what it points to.
+ * may be out of date. A click on a selectable page row, an answer wake line or
+ * an agent's name over its message opens what it points to.
  */
 export class Conversation implements Component {
   readonly #frame: Frame;
@@ -216,7 +217,7 @@ export class Conversation implements Component {
       thread.messages.forEach((message, at) => {
         const author = message.kind === "message" && message.agent ? message.member : undefined;
         const home = author === undefined ? {} : { home: homeOf(author) };
-        lines.push(...messageLines(paint, this.#prose, message, mx, { inFull, previous: thread.messages[at - 1], jump: this.#actions.jump, files, found: thread.found, ...home }));
+        lines.push(...messageLines(paint, this.#prose, message, mx, { inFull, previous: thread.messages[at - 1], jump: this.#actions.jump, openPage: this.#actions.openPage, files, found: thread.found, ...home }));
       });
       if (thread.around && pictures) {
         const latest: Run[] = [[LATEST_MESSAGES, { tone: role("link"), underline: true }], ["  ", "ink"], [LATEST_KEY[0], "ink3"]];
@@ -242,7 +243,8 @@ export class Conversation implements Component {
       return lines.map((line) => frame.paint.lay(line, width, on));
     }
     const said = this.#saidLines(width);
-    this.#drawn = said.map((line) => ({ ...(line.go === undefined ? {} : { go: () => line.go?.() }), ...(line.key === undefined ? {} : { key: line.key }) }));
+    // Each line is drawn a cell in from the pane's edge.
+    this.#drawn = said.map((line) => ({ ...(line.go === undefined ? {} : { go: (column: number) => line.go?.(column - 1) }), ...(line.key === undefined ? {} : { key: line.key }) }));
     const lines = said.map((line) => frame.paint.lay(line.text, width, line.on ?? on));
     while (lines.length < room) lines.push(frame.paint.lay("", width, on));
     return lines;
@@ -415,7 +417,7 @@ export class Dock implements Component {
     if (event.type !== "click" || event.button !== "left") return undefined;
     const go = this.#lines[event.y]?.go;
     if (go === undefined) return undefined;
-    go();
+    go(event.x - 1);
     return { handled: true };
   }
 

@@ -40,6 +40,13 @@ export function homeFileOf(route: Route): { agent: string; path: string } | unde
   return route.kind === "list" && route.list.kind === "agent" && route.shown?.kind === "file" ? { agent: route.list.id, path: route.shown.path } : undefined;
 }
 
+/** Whether `route` opens an agent's page. */
+export const isPage = (route: Route): boolean => route.kind === "list" && route.shown?.kind === "page";
+
+/** Whether `route` opens a thread, from a list, from the search or by its ID alone. */
+export const isThread = (route: Route): boolean =>
+  route.kind === "thread" || (route.kind === "search" ? route.thread !== undefined : route.kind === "list" && route.shown?.kind === "thread");
+
 /** Parent route one level up: watch view -> thread, home file -> files tab, thread/page -> list or search, list/search -> agents. */
 export function upFrom(route: Route): Route {
   if (route.kind === "search") return route.thread === undefined ? { kind: "agents" } : { kind: "search", thread: route.thread.view ? { ...route.thread, view: false } : undefined };

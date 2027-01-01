@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activityWords, type Effort, modelWords, type SessionActivity } from "../../contracts/agent/index.ts";
 import type { Model } from "../state/index.ts";
-import { aChatServer, aDm, agentMember, agentView, aListing, aModel, anAgent, aRoom, aSession, aThread, aThreadView, onThread, sessionView, workingView } from "../state/testing/index.ts";
+import { aChatServer, aDm, agentMember, agentView, aListing, aMessage, aModel, anAgent, aRoom, aSession, aThread, aThreadView, onThread, sessionView, workingView, zach } from "../state/testing/index.ts";
 import { agentsLevel, commandParts, listLevel, pageLevel, threadLevel } from "./index.ts";
 
 /*
@@ -32,6 +32,13 @@ test("a thread says what its one working agent is doing, whichever list it was o
 
   const both = threadLevel(inRoom({ [mechanic.id]: workingView([], reading), [scout.id]: workingView([]) }), at)?.working ?? "";
   assert.ok(both !== "" && !both.includes(activityWords(reading)), both);
+});
+
+test("an agent's message opens its page only while the agent is on the roster, and a person's opens none", () => {
+  const view = aThreadView(open, [aMessage("msg_1", zach, "Who broke it?"), aMessage("msg_2", scout, "Not me."), aMessage("msg_3", mechanic, "Me neither.")]);
+  // Scout is on the roster of this model, and mechanic was removed from it.
+  const rows = threadLevel({ ...inRoom({}), thread: view }, at)?.messages ?? [];
+  assert.deepEqual(rows.map((row) => row.kind === "message" && row.hasPage), [false, true, false]);
 });
 
 test("a DM's thread names its model under the title only while the session has one of its own", () => {

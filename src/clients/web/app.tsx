@@ -48,7 +48,7 @@ import {
   windowTitle,
   writeTo,
 } from "../view/index.ts";
-import { addressOf, homeFileOf, type Route, routeOf, upFrom } from "./address.ts";
+import { addressOf, homeFileOf, isPage, type Route, routeOf, upFrom } from "./address.ts";
 import { backLabel, entryState, queryOf, targetOf, type BackTarget, withQuery } from "./back.ts";
 import { Files, fileSource, Viewer } from "./attached.tsx";
 import { setCount } from "./badge.ts";
@@ -220,15 +220,12 @@ function routeNow(model: Model, page: PageState): Route {
   return { kind: "list", list, tab: page.tab, shown: { kind: "thread", thread: item.thread, view: item.side !== undefined } };
 }
 
-/** Whether a route opens an agent's page. */
-const pageIn = (route: Route): boolean => route.kind === "list" && route.shown?.kind === "page";
-
 /** What a route puts in front of the page's own state: its level, the tab, the page, and the home with the file it opens. */
 function frontOf(route: Route, before: PageState, seek?: Seek): Pick<PageState, "level" | "tab" | "onPage" | "home"> {
   return {
     level: levelOf(route),
     tab: route.kind === "list" ? route.tab : before.tab,
-    onPage: pageIn(route),
+    onPage: isPage(route),
     home: homeAt(route, before.home, seek),
   };
 }
@@ -316,7 +313,7 @@ export function App({ state, retry, refusal }: { state: ClientState; retry: Retr
   const pushing = useRef(false);
   // The next Back is the app's own, up a level, which keeps what is typed in an open search.
   const goingUp = useRef(false);
-  // Back target for the current file-viewer entry, read from history.state.
+  // Back target for the file or the agent's page on show, read from history.state.
   const [backTarget, setBackTarget] = useState<BackTarget | undefined>(() => targetOf(history.state));
 
   /** Open what `route` names, a list and what is shown in it, as far as the state can yet: true once it has. */
@@ -458,7 +455,7 @@ export function App({ state, retry, refusal }: { state: ClientState; retry: Retr
   const looking = visible && page.level === 3 && page.home.file === undefined && !page.onPage && model.open.item !== undefined;
   useEffect(() => state.look(looking), [state, looking]);
 
-  /** Navigate to `route` by pushing a history entry and updating the file-viewer back target. */
+  /** Navigate to `route` by pushing a history entry and updating the back target. */
   const go = (route: Route, seek?: Seek): void => {
     pushing.current = true;
     keepQuery();
@@ -474,9 +471,9 @@ export function App({ state, retry, refusal }: { state: ClientState; retry: Retr
     }));
   };
 
-  /** Navigate up one level (skipping earlier files in the same home when viewing a file). */
+  /** Navigate up one level, or to the back target of the file or the agent's page on show. */
   const back = (): void => {
-    if (homeFileOf(here) !== undefined && backTarget !== undefined) {
+    if ((homeFileOf(here) !== undefined || isPage(here)) && backTarget !== undefined) {
       history.go(-backTarget.steps);
       return;
     }
@@ -770,15 +767,20 @@ export function App({ state, retry, refusal }: { state: ClientState; retry: Retr
   const openPage = (): void => {
     if (list?.kind === "agent") go({ kind: "list", list, tab: page.tab, shown: { kind: "page" } });
   };
+  /** Open the page of `agentId` from a thread, which Back returns to. */
+  const openPageOf = (agentId: string): void => {
+    unpeek();
+    go({ kind: "list", list: { kind: "agent", id: agentId }, tab: "chat", shown: { kind: "page" } });
+  };
+  const backSays = (): string => backLabel(backTarget === undefined ? upFrom(here) : routeOf(backTarget.out), (id) => agentNameOf(model, id));
 
   let pane;
   if (shownDoc !== undefined) {
-    const here = routeNow(state.model(), page);
     pane = home.pane({
       notes: said("thread"),
       retry: retryLine,
       startable,
-      backLabel: backLabel(backTarget === undefined ? upFrom(here) : routeOf(backTarget.out), (id) => agentNameOf(model, id)),
+      backLabel: backSays(),
       back,
       page: openPage,
     });
@@ -792,6 +794,7 @@ export function App({ state, retry, refusal }: { state: ClientState; retry: Retr
         small={onPhone(layout)}
         reached={reached}
         retry={retryLine}
+        backLabel={backSays()}
         back={back}
         start={startThread}
         choose={(path) => {
@@ -866,6 +869,7 @@ export function App({ state, retry, refusal }: { state: ClientState; retry: Retr
         view={setViewing}
         homeOf={homeOf}
         jump={jump}
+        openPage={openPageOf}
         killProcess={(agentId, procId) => void state.killProcess(agentId, procId)}
         cancelWatch={(agentId, watchId) => void state.cancelWatch(agentId, watchId)}
         cancelTrigger={(agentId, triggerId) => void state.cancelTrigger(agentId, triggerId)}

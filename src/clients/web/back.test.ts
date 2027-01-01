@@ -49,6 +49,20 @@ test("a non-file's entry keeps the address behind it, so Back undoes it", () => 
   assert.deepEqual(push(route(crab, undefined, "files"), agents, null), { up: agents });
 });
 
+test("an agent's page opened from a thread goes back to the thread, and from anywhere else to the agent's list", () => {
+  const page = route(crab, { kind: "page" });
+  const room = { kind: "room", id: "ch_1" } as const;
+  const roomThread = addressOf({ kind: "list", list: room, tab: "chat", shown: { kind: "thread", thread: "th_2", view: false } });
+  const foundThread = addressOf({ kind: "search", thread: { id: "th_2", view: false } });
+  for (const thread of [roomThread, crabThread, foundThread]) {
+    assert.deepEqual(push(page, thread, { up: agents }), { out: thread, steps: 1 }, thread);
+    assert.equal(backLabel(routeOf(thread), nameOf), "Back to thread", thread);
+  }
+  for (const other of [crabChat, crabNoteA, agents]) assert.deepEqual(push(page, other, null), { up: other }, other);
+  // A file opened from the page goes back to the page, whose own entry still knows the thread.
+  assert.deepEqual(push(noteA, crabPage, { out: roomThread, steps: 1 }), { out: crabPage, steps: 1 });
+});
+
 test("a file's back survives A → B → A, Back, Forward, a jump, and a reload", () => {
   // files → a → b → a: each pushed entry keeps the page behind the whole chain.
   const a1 = push(noteA, crabFiles, { up: agents });

@@ -14,7 +14,7 @@ import { Glyph, Relief, Sigil } from "./marks.tsx";
 import { type MessageHome, Plain, Prose } from "./prose.tsx";
 import { Still, type StillOpen } from "./still.tsx";
 import { WorkBlock, WorkRow } from "./work.tsx";
-import { answerTitle, CONTROLS, THREAD_MENU, TURN_OVER } from "./words.ts";
+import { answerTitle, CONTROLS, pageOf, THREAD_MENU, TURN_OVER } from "./words.ts";
 
 /** The note that offers to reload the page, when the gateway runs a newer Shrimpy than the page. */
 export const ReloadOffer = createContext<string | undefined>(undefined);
@@ -226,6 +226,7 @@ function Message({
   found,
   home,
   jump,
+  openPage,
   view,
 }: {
   row: MessageRow;
@@ -233,18 +234,35 @@ function Message({
   found: readonly string[];
   home: MessageHome | undefined;
   jump: (agentId: string, threadId: string) => void;
+  openPage: (agentId: string) => void;
   view: (picture: FileRow) => void;
 }) {
   if (row.kind === "wake") return <Wake row={row} jump={jump} />;
+  const page = row.hasPage ? { type: "button" as const, title: pageOf(row.who), onClick: () => openPage(row.member) } : undefined;
   return (
     <>
       {row.firstNew && <div class="mark new">{NEW_SINCE}</div>}
       <article class={`msg ${row.look === undefined ? "pg-you" : `pg-${row.look.pigment}`}${cont ? " cont" : ""}${row.hit ? " hit" : ""}`}>
-        {cont ? <span /> : <Sigil look={row.look} />}
+        {cont ? (
+          <span />
+        ) : page === undefined ? (
+          <Sigil look={row.look} />
+        ) : (
+          // The sigil is a larger target for the same page as the name, so the keyboard and screen readers get only the name.
+          <button class="face" tabIndex={-1} aria-hidden="true" {...page}>
+            <Sigil look={row.look} />
+          </button>
+        )}
         <div>
           {!cont && (
             <header>
-              <b class="who">{row.who}</b>
+              {page === undefined ? (
+                <b class="who">{row.who}</b>
+              ) : (
+                <button class="who" {...page}>
+                  {row.who}
+                </button>
+              )}
               <time>{row.when}</time>
               {row.edited !== undefined && <span class="edited">{row.edited}</span>}
             </header>
@@ -319,6 +337,8 @@ interface ThreadProps {
   view: (picture: FileRow) => void;
   homeOf: (row: MessageRow) => MessageHome | undefined;
   jump: (agentId: string, threadId: string) => void;
+  /** Open the page of an agent that wrote a message, from its name or its sigil. */
+  openPage: (agentId: string) => void;
   killProcess: (agentId: string, procId: string) => void;
   cancelWatch: (agentId: string, watchId: string) => void;
   cancelTrigger: (agentId: string, triggerId: string) => void;
@@ -416,7 +436,7 @@ function ThreadBody(props: ThreadProps & { open: AgentWork | undefined }) {
               const before = thread.messages[at - 1];
               const cont =
                 before?.kind === "message" && row.kind === "message" && before.who === row.who && before.when === row.when && !before.deleted && !row.firstNew && !row.hit && !before.hit;
-              return <Message key={row.id} row={row} cont={cont} found={thread.found} home={props.homeOf(row)} jump={props.jump} view={props.view} />;
+              return <Message key={row.id} row={row} cont={cont} found={thread.found} home={props.homeOf(row)} jump={props.jump} openPage={props.openPage} view={props.view} />;
             })}
             {thread.around && (
               <p class="earlier">

@@ -89,19 +89,20 @@ const indent = (lines: readonly string[], cells: number): string[] => lines.map(
 /** Runs as one line, cut to `width` with a mark where they were cut. */
 const oneOf = (paint: Paint, runs: readonly Run[], width: number): string => truncateToWidth(paint.runs(runs), Math.max(1, width), "…");
 
-/** One line of a thread or dock, with what a click on it does when it jumps somewhere. */
+/** One line of a thread or dock, with what a click on it does when it opens something, told the column of `text` it is in. */
 export interface ThreadLine {
   text: string;
-  go?: () => void;
+  go?: (column: number) => void;
   on?: Ground;
   key?: string;
 }
 
-/** Context for drawing one row of a thread: whether tool calls/output are in full, the row before it, and how a wake line jumps. */
+/** Context for drawing one row of a thread: whether tool calls/output are in full, the row before it, how a wake line jumps, and how an agent's name opens its page. */
 export interface MessageOptions {
   inFull: InFull;
   previous: MessageRow | undefined;
   jump: (agent: string, threadId: string) => void;
+  openPage: (agent: string) => void;
   files?: FileDrawing;
   found?: readonly string[];
   home?: AgentHome;
@@ -194,7 +195,8 @@ function wakeLines(
  * and when, marked if it was edited, what they said or that it was deleted,
  * the emoji on it, and what came of it where that is worth saying, a failure
  * apart. An agent's words are Markdown, in its pigment's name; a person's are
- * drawn as typed. Each `@name` of an agent is in that agent's pigment.
+ * drawn as typed. Each `@name` of an agent is in that agent's pigment. A click
+ * on the name of the agent that said it opens the agent's page.
  */
 export function messageLines(paint: Paint, prose: Prose, row: MessageRow, width: number, options: MessageOptions): ThreadLine[] {
   const inner = Math.max(1, width - 2);
@@ -217,9 +219,12 @@ export function messageLines(paint: Paint, prose: Prose, row: MessageRow, width:
   const who: Style = { tone: row.agent && row.look !== undefined ? row.look.pigment : "ink", bold: true };
   const head: Run[] = [[row.who, who], [`  ${row.when}`, "ink3"]];
   if (row.edited !== undefined) head.push([`  ${row.edited}`, "ink3"]);
+  const openPage = (column: number): void => {
+    if (column >= 0 && column < visibleWidth(row.who)) options.openPage(row.member);
+  };
   const found = row.hit ? (options.found ?? []) : [];
   const said: ThreadLine[] = [
-    { text: oneOf(paint, head, width), key: row.id },
+    { text: oneOf(paint, head, width), key: row.id, ...(row.hasPage ? { go: openPage } : {}) },
     ...indent(row.text === "" && !row.deleted ? [] : saidLines(paint, prose, row, inner, found, options.home), 2).map((text) => ({ text })),
     ...(row.deleted ? [] : filesLines(paint, row, inner, options.files).map((line) => ({ ...line, text: `  ${line.text}` }))),
   ];

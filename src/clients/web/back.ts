@@ -1,16 +1,17 @@
 /*
  * Back-button navigation for the web client. From a file in an agent's home,
  * Back jumps past other files viewed in the same home to the last non-file
- * page, moving through existing history entries via `history.go` so browser
- * Back/Forward stays consistent without loops. The search closes when something
- * else is opened from it, so its entry keeps what is typed for Back to find
- * again.
+ * page, and from an agent's page opened from a thread it returns to the
+ * thread. Both move through existing history entries via `history.go` so
+ * browser Back/Forward stays consistent without loops. The search closes when
+ * something else is opened from it, so its entry keeps what is typed for Back
+ * to find again.
  */
 import { LABELS } from "../view/index.ts";
-import { homeFileOf, type Route, routeOf } from "./address.ts";
+import { homeFileOf, isPage, isThread, type Route, routeOf } from "./address.ts";
 import { CONTROLS, backFrom, backTo } from "./words.ts";
 
-/** Back target stored in `history.state` for file-viewer entries: destination URL and step count. */
+/** Back target stored in `history.state` for a file, or an agent's page opened from a thread: destination URL and step count. */
 export interface BackTarget {
   out: string;
   steps: number;
@@ -19,11 +20,12 @@ export interface BackTarget {
 /**
  * Compute the `history.state` payload for a new navigation entry.
  * For files in an agent's home, carry forward the last non-file entry from the
- * same home and increment `steps`; for other routes, record `prev` as `up`.
+ * same home and increment `steps`. For an agent's page opened from a thread,
+ * record the thread. For other routes, record `prev` as `up`.
  */
 export function entryState(here: Route, prev: string, before: unknown): { up?: string; out?: string; steps?: number } {
   const file = homeFileOf(here);
-  if (file === undefined) return { up: prev };
+  if (file === undefined) return isPage(here) && isThread(routeOf(prev)) ? { out: prev, steps: 1 } : { up: prev };
   const kept = targetOf(before);
   const prevFile = homeFileOf(routeOf(prev));
   if (prevFile !== undefined && prevFile.agent === file.agent && kept !== undefined) return { out: kept.out, steps: kept.steps + 1 };
@@ -49,15 +51,13 @@ const leafOf = (path: string): string =>
 /** Accessible label for the Back button given its target route and an agent name lookup. */
 export function backLabel(route: Route, agentName: (agent: string) => string): string {
   if (route.kind === "agents") return CONTROLS.backToAgents;
-  if (route.kind === "search") return route.thread === undefined ? CONTROLS.back : CONTROLS.backToConversation;
+  if (isThread(route)) return CONTROLS.backToConversation;
   if (route.kind === "list" && route.list.kind === "agent") {
     const name = agentName(route.list.id);
     const { shown, tab } = route;
     if (shown?.kind === "page") return backFrom("page", name);
-    if (shown?.kind === "thread") return CONTROLS.backToConversation;
     if (shown?.kind === "file") return backTo(leafOf(shown.path));
     return tab === "files" ? backFrom("files", name) : backFrom("threads", name);
   }
-  if (route.kind === "thread") return CONTROLS.backToConversation;
   return CONTROLS.back;
 }

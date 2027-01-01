@@ -96,6 +96,8 @@ export interface ChatMessageRow {
   who: string;
   agent: boolean;
   member: string;
+  /** The author is an agent with a page to open. One removed from the roster has none. */
+  hasPage: boolean;
   look: Look | undefined;
   when: string;
   edited: string | undefined;
@@ -486,6 +488,7 @@ function messageRow(item: ThreadItem, context: RowContext, now: number): Message
     who: oneLine(item.author.name),
     agent: item.author.kind === "agent",
     member: item.author.id,
+    hasPage: item.author.kind === "agent" && model.listing?.members.some((member) => member.id === item.author.id) === true,
     look: item.author.kind === "agent" ? lookOf(model, item.author.id) : undefined,
     when: whenOf(item.sentAt, now),
     edited: item.editedAt === null || item.deleted ? undefined : editedAt(whenOf(item.editedAt, now)),
