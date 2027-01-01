@@ -1150,7 +1150,7 @@ function searchable(state: FakeState, hits: SearchHit[] = []): void {
   Object.assign(state, {
     search(query: string) {
       state.calls.push(`search ${query}`);
-      state.show({ ...state.model(), search: { query, hits, problem: undefined } });
+      state.show({ ...state.model(), search: { query, hits, before: undefined, problem: undefined } });
     },
     closeSearch() {
       state.calls.push("close search");
@@ -1360,6 +1360,66 @@ test("a message opened from the search has the keys again on the way back, and t
   await until(() => screen()?.kind === "search", "another search");
   terminal.type(ENTER);
   assert.equal(state.calls.at(-1), `select ${agentMember("diskette").id}`);
+});
+
+test("Enter in the search before chat has answered opens the first message found for what is typed, unless there is none or the person has gone on", (t) => {
+  const hitOf = (id: string, text: string): SearchHit => ({ message: aMessage(id, scout, text, { threadId: open.id, sentAt: at(14, 6) }), threadName: null });
+  const before = [hitOf("msg_1", "Labels are printed."), hitOf("msg_2", "The lab is shut.")];
+  const lanterns = [hitOf("msg_3", "The lanterns are lit."), hitOf("msg_4", "Buy lanterns.")];
+  /** A search for `lanterns` that chat hasn't answered, over what was found before, with Enter pressed. */
+  const entered = (): Started & { answer: (hits: SearchHit[] | undefined) => void; opened: () => string[] } => {
+    const started = start(t, aModel({ listing: aListing([anAgent("scout"), aChatServer()]) }), { columns: 140, rows: 30 });
+    const { terminal, state, lines } = started;
+    Object.assign(state, {
+      search(query: string) {
+        state.show({ ...state.model(), search: { query, hits: undefined, before, problem: undefined } });
+      },
+    });
+    for (const each of click(4, railRowAt(lines(), SEARCH_DETAIL))) terminal.type(each);
+    terminal.type("lanterns");
+    terminal.type(ENTER);
+    return {
+      ...started,
+      answer(hits) {
+        const query = state.model().search?.query ?? "";
+        state.show({ ...state.model(), search: { query, hits, before: undefined, problem: hits === undefined ? { said: "It broke." } : undefined } });
+      },
+      opened: () => state.calls.filter((call) => call.startsWith("open hit")),
+    };
+  };
+
+  const waited = entered();
+  assert.ok(rowAt(waited.lines(), "Labels are printed.") > 0 && rowAt(waited.lines(), "Searching…") > 0, waited.drawn());
+  assert.deepEqual(waited.opened(), [], "not what was found before");
+  waited.answer(lanterns);
+  assert.deepEqual(waited.opened(), ["open hit msg_3"]);
+
+  for (const nothing of [[], undefined]) {
+    const { terminal, state, answer, opened } = entered();
+    answer(nothing);
+    terminal.type("x");
+    assert.equal(state.model().search?.query, "lanternsx");
+    answer(lanterns);
+    assert.deepEqual(opened(), [], `${nothing === undefined ? "a search that failed" : "one that found nothing"} leaves no Enter for the next`);
+  }
+
+  const goneOn: [string, string[]][] = [
+    ["typed more", ["x"]],
+    ["emptied the field", [ESC]],
+    ["chose a result", [DOWN]],
+    ["went to the agents", click(4, 0)],
+  ];
+  for (const [what, keys] of goneOn) {
+    const { terminal, answer, opened } = entered();
+    for (const key of keys) terminal.type(key);
+    answer(lanterns);
+    assert.deepEqual(opened(), [], `the person ${what}`);
+  }
+
+  const { terminal, opened } = entered();
+  terminal.type(DOWN);
+  terminal.type(ENTER);
+  assert.deepEqual(opened(), ["open hit msg_2"], "a result the person chose opens at once");
 });
 
 test("a hit opens its thread at the message it found, and one opened around an old message offers its newest", (t) => {

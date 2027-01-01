@@ -538,6 +538,22 @@ test("a hit among its thread's newest messages opens the thread at it, which is 
   assert.equal(read.open.item?.at?.message, hit.message.id, "still open at the hit");
 });
 
+test("what a search found for other words is told apart from what it finds for the ones typed", { timeout }, async (t) => {
+  const rig = await startRig(t);
+  const thread = await rig.thread("scout", "the labels are printed");
+  await (await rig.asAgent("scout")).post(thread.id, "the lanterns are lit");
+  const found = (): (string[] | undefined)[] => [rig.state.model().search?.hits, rig.state.model().search?.before].map((hits) => hits?.map((hit) => hit.message.text));
+
+  rig.state.search("labels");
+  await rig.until((model) => model.search?.hits?.length === 1, "what the first search found");
+  rig.state.search("lanterns");
+  assert.deepEqual(found(), [undefined, ["the labels are printed"]]);
+  await rig.until((model) => model.search?.hits?.length === 1, "what the second search found");
+  assert.deepEqual(found(), [["the lanterns are lit"], undefined]);
+  rig.state.search("lanterns");
+  assert.deepEqual(found()[0], ["the lanterns are lit"], "searching for the same words again keeps what was found for them");
+});
+
 test("what the person sends in a thread opened at an older hit shows after the thread's newest messages", { timeout: 60_000 }, async (t) => {
   const rig = await startRig(t);
   const scout = await rig.member("scout");

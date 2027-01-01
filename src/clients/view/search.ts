@@ -24,8 +24,10 @@ export interface SearchLevel {
   terms: string[];
   /** The agents whose names match. They are found at once, while the messages are still being searched. */
   agents: Row[];
-  /** The messages that match. */
+  /** The messages that match, or while `waiting` those that matched what was typed before. */
   hits: Hit[];
+  /** Whether chat hasn't answered yet for what is typed. */
+  waiting: boolean;
   /** What to say of the messages: how many there are, that there are none, or that they are being searched. */
   said: string | undefined;
   notes: string[];
@@ -38,14 +40,15 @@ export function searchLevel(model: Model, options: LevelOptions): SearchLevel | 
   if (search === undefined) return undefined;
   const terms = termsOf(search.query);
   const agents = agentsNamed(agentRows(model), terms);
-  const hits = terms.length === 0 ? [] : (search.hits ?? []).map((hit) => hitRow(model, hit, terms, options.now));
+  const hits = terms.length === 0 ? [] : (search.hits ?? search.before ?? []).map((hit) => hitRow(model, hit, terms, options.now));
+  const waiting = terms.length > 0 && search.hits === undefined && search.problem === undefined;
   let said: string | undefined;
   if (terms.length === 0) said = SEARCH_HINT;
   else if (search.problem !== undefined) said = notSearched(search.problem);
-  else if (search.hits === undefined) said = SEARCHING;
+  else if (waiting) said = SEARCHING;
   else said = searchTally(hits.length, agents.length, terms);
   const notes = notesOf(model, { agent: undefined, watching: false, looking: undefined, refused: undefined, notice: false }, options.self);
-  return { query: typedOf(search.query), terms, agents, hits, said, notes };
+  return { query: typedOf(search.query), terms, agents, hits, waiting, said, notes };
 }
 
 /** The agents among `rows` whose names fit every term, those whose name starts with the first one ahead of the others. */

@@ -66,7 +66,7 @@ test("with more than 12 agents and groups, each agent is there once: under its g
   const twelve = agentsLevel(grouped(12), at);
   assert.deepEqual([named(twelve.listed), twelve.groups], [names(12), []]);
 
-  const found = searchLevel(grouped(14, { search: { query: "agent-1", hits: undefined, problem: undefined } }), at)?.agents;
+  const found = searchLevel(grouped(14, { search: { query: "agent-1", hits: undefined, before: undefined, problem: undefined } }), at)?.agents;
   assert.deepEqual(named(found?.filter((row) => row.detail.startsWith("home lab · "))), ["agent-14"], "a search says which group an agent it finds is in");
 });
 
@@ -90,7 +90,7 @@ test("an agent the person writes to in its DM is listed at once, and one that wr
 
 test("a search finds agents by the start of their name or of a word in it, before it has searched the messages", () => {
   const agents = ["harbor", "night-harvest", "orchard", "Haru"];
-  const found = (query: string): string[] | undefined => named(searchLevel(withAgents(agents, { search: { query, hits: undefined, problem: undefined } }), at)?.agents);
+  const found = (query: string): string[] | undefined => named(searchLevel(withAgents(agents, { search: { query, hits: undefined, before: undefined, problem: undefined } }), at)?.agents);
   assert.deepEqual(found("har"), ["harbor", "Haru", "night-harvest"], "those whose name starts with it first");
   assert.deepEqual(found("HARV nig"), ["night-harvest"], "every word typed has to fit");
   assert.deepEqual([found("har x"), found("")], [[], []]);

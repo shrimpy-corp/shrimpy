@@ -32,9 +32,9 @@ export function createSearching(store: Store, held: Holdings, moves: Moves, send
       const { chat } = store.model();
       if (chat.state === "down") throw new Down(chat.why);
       const hits = valueOf(await held.chat.calls.search(query, MAX_SEARCH_LIMIT, AbortSignal.any([stopped, AbortSignal.timeout(sendMs)])));
-      if (!stopped.aborted) store.set({ search: { query, hits, problem: undefined } });
+      if (!stopped.aborted) store.set({ search: { query, hits, before: undefined, problem: undefined } });
     } catch (error) {
-      if (!stopped.aborted) store.set({ search: { query, hits: undefined, problem: problemOf(error) } });
+      if (!stopped.aborted) store.set({ search: { query, hits: undefined, before: undefined, problem: problemOf(error) } });
     }
   }
 
@@ -50,10 +50,11 @@ export function createSearching(store: Store, held: Holdings, moves: Moves, send
   return {
     search(query) {
       stopAsking();
-      const before = store.model().search;
-      const found = parseSearchTerms(query).length > 0;
-      store.set({ search: { query, hits: found ? before?.hits : undefined, problem: undefined } });
-      if (!found) return;
+      const last = store.model().search;
+      const searchable = parseSearchTerms(query).length > 0;
+      const hits = last?.query === query ? last.hits : undefined;
+      store.set({ search: { query, hits, before: searchable ? (last?.hits ?? last?.before) : undefined, problem: undefined } });
+      if (!searchable) return;
       const asked = new AbortController();
       asking = asked;
       void pause(PAUSE_MS, asked.signal).then(() => {

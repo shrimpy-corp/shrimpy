@@ -112,14 +112,14 @@ test("a file shown as text holds nothing a terminal would act on, an SVG's sourc
 test("what is typed in a field that finds comes back on one line, with nothing a terminal would act on, and with its spaces as typed", () => {
   const typed = "the \u001b[31mtide\u001b[0m\nturns ";
   assert.equal(filesLevel(reading({}), { ...at, query: typed, opened: new Set() })?.query, "the tide turns ");
-  assert.equal(searchLevel(aModel({ search: { query: typed, hits: undefined, problem: undefined } }), at)?.query, "the tide turns ");
+  assert.equal(searchLevel(aModel({ search: { query: typed, hits: undefined, before: undefined, problem: undefined } }), at)?.query, "the tide turns ");
 });
 
 test("a search with as many hits as chat returns doesn't give their number as every match", () => {
   const hit = { message: aMessage("msg_1", scout, "the tide turns"), threadName: null };
   const tally = (count: number) => {
     const hits = Array.from({ length: count }, () => hit);
-    return searchLevel(aModel({ search: { query: "tide", hits, problem: undefined } }), at)?.said?.replace(String(count), "N");
+    return searchLevel(aModel({ search: { query: "tide", hits, before: undefined, problem: undefined } }), at)?.said?.replace(String(count), "N");
   };
   assert.equal(tally(MAX_SEARCH_LIMIT - 1), tally(MAX_SEARCH_LIMIT - 2));
   assert.notEqual(tally(MAX_SEARCH_LIMIT), tally(MAX_SEARCH_LIMIT - 1));

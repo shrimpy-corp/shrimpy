@@ -496,7 +496,10 @@ export interface Model {
 
 export interface Search {
   query: string;
+  /** The messages found for `query`, once chat has answered. */
   hits: SearchHit[] | undefined;
+  /** The messages found for what was typed before, to show until chat answers. */
+  before: SearchHit[] | undefined;
   problem: Problem | undefined;
 }
 

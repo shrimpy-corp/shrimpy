@@ -357,6 +357,17 @@ export function startDrawing(options: DrawingOptions): Drawing {
     frame.searchAt = fieldOf(frame.levels.search?.query ?? typed).at;
   }
 
+  /** Open the first result for the words Enter was pressed on, once chat has answered for them, unless the person has typed, chosen a result or left the search since. */
+  function openEntered(): void {
+    const { search } = frame.levels;
+    if (entered === undefined) return;
+    const stays = frame.front === "list" && search?.query === entered && resultChosen === undefined;
+    if (stays && search.waiting) return;
+    entered = undefined;
+    const [first] = stays ? foundRows(search) : [];
+    if (first !== undefined) open(first);
+  }
+
   /** Shut the section of the first screen called `name`, with the keys on its label, or open it, with the keys on its first row. */
   function toggleSection(name: string): void {
     const section = SECTIONS.find((each) => each === name);
@@ -605,6 +616,8 @@ export function startDrawing(options: DrawingOptions): Drawing {
   let pageFrom: { list: Place; thread: string } | undefined;
   // The result of a search the person chose since they last typed in it. Until then the keys are on the first one.
   let resultChosen: string | undefined;
+  // What was typed in the search when the person pressed Enter before chat had answered for it.
+  let entered: string | undefined;
   let focused: Component | null | undefined;
   let title: string | undefined;
   let shown: string | undefined;
@@ -758,6 +771,7 @@ export function startDrawing(options: DrawingOptions): Drawing {
     current = screenOf(frame);
     tui.requestRender();
     options.onDraw?.(current);
+    openEntered();
   }
 
   /** The rows of the list the keys are in, as they are drawn, and which of them is chosen. */
@@ -840,7 +854,11 @@ export function startDrawing(options: DrawingOptions): Drawing {
     if (keyed === "end") {
       const { rows, chosen } = inFront();
       const row = rows.find((each) => rowKey(each) === chosen);
-      if (row !== undefined) open(row);
+      // Until chat answers, the first message is one that matched what was typed before. A row the person chose opens all the same.
+      if (frame.levels.search?.waiting === true && (row === undefined || (row.kind === "hit" && chosen !== resultChosen))) {
+        entered = query;
+        resultChosen = undefined;
+      } else if (row !== undefined) open(row);
     } else if (keyed === "start") back();
     else if (keyed !== undefined) {
       frame.searchAt = keyed.at;

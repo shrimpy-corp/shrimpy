@@ -49,6 +49,16 @@ export function SearchView({ search, current, running, retry, back, type, choose
   const [agent] = search.agents;
   const [hit] = search.hits;
   const openFirst = agent !== undefined ? () => choose(agent) : hit !== undefined ? () => open(hit) : undefined;
+  // What was typed when the person pressed Enter before chat had answered for it. The first result opens once chat
+  // has, unless they have typed or left the field since.
+  const entered = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (entered.current === undefined) return;
+    const stays = document.activeElement === field.current && field.current?.value === entered.current;
+    if (stays && search.waiting) return;
+    entered.current = undefined;
+    if (stays) openFirst?.();
+  });
   return (
     <>
       <div class="list-top">
@@ -70,7 +80,10 @@ export function SearchView({ search, current, running, retry, back, type, choose
               aria-label={SEARCH_PLACEHOLDER}
               onInput={(event) => type(event.currentTarget.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && openFirst !== undefined) {
+                if (event.key === "Enter" && agent === undefined && search.waiting) {
+                  event.preventDefault();
+                  entered.current = event.currentTarget.value;
+                } else if (event.key === "Enter" && openFirst !== undefined) {
                   event.preventDefault();
                   openFirst();
                 } else if (event.key === "Escape" && search.query !== "") {
