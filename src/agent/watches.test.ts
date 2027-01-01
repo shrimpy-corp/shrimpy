@@ -155,6 +155,56 @@ test("an answer that comes while the thread that asked is at work waits there as
   assert.equal((await scout.receiptOn(busy)).status, "answered");
 });
 
+test("an agent is shown what the one it asked posted before ending with END, and that a reply was truncated", { timeout }, async (t) => {
+  const told: string[] = [];
+  const scout = await startAgentRig(t, {
+    name: "scout",
+    tokensPerSecond: 1_000_000,
+    script: (messages) => {
+      const user = textOf(messages.findLast((m) => m.role === "user"));
+      if (user.includes("You posted to @maya")) {
+        told.push(user);
+        return fauxAssistantMessage("END");
+      }
+      const question = /ask maya to (.+)$/.exec(user)?.[1];
+      if (question === undefined || resultText(messages) !== "") return fauxAssistantMessage("END");
+      return fauxAssistantMessage([fauxToolCall("post", { to: "@maya", text: question }, { id: "c1" })], { stopReason: "toolUse" });
+    },
+  });
+  await startAgentRig(t, {
+    name: "maya",
+    chat: scout.chat,
+    tokensPerSecond: 1_000_000,
+    script: (messages) => {
+      const user = textOf(messages.findLast((m) => m.role === "user"));
+      if (user.includes("write a lot")) return fauxAssistantMessage("The first half", { stopReason: "length" });
+      const posted = messages.slice(messages.findLastIndex((m) => m.role === "user") + 1).filter((m) => m.role === "toolResult").length;
+      const text = user.includes("count") ? ["Counting them.", "There are 12 ROMs."][posted] : undefined;
+      if (text === undefined) return fauxAssistantMessage("END");
+      return fauxAssistantMessage([fauxToolCall("post", { text }, { id: `c${String(posted)}` })], { stopReason: "toolUse" });
+    },
+  });
+  const ask = async (question: string) => {
+    const before = told.length;
+    await scout.say(`ask maya to ${question}`);
+    await eventually(() => told.length, (count) => count > before, { what: "scout to be told how maya's turn ended" });
+    const line = (await scout.said()).findLast((item) => item.kind === "wake");
+    return { told: told.at(-1) ?? "", status: line?.kind === "wake" && line.wake.kind === "answer" ? line.wake.status : undefined };
+  };
+
+  const posted = await ask("count the ROMs");
+  assert.match(posted.told, /@maya posted at .+:\nCounting them\.\n\n@maya posted at .+:\nThere are 12 ROMs\.\n\n/);
+  assert.doesNotMatch(posted.told, /sent no reply/);
+  assert.equal(posted.status, "answered");
+
+  const nothing = await ask("say nothing");
+  assert.match(nothing.told, /sent no reply/);
+  assert.equal(nothing.status, "silent");
+
+  const truncated = await ask("write a lot");
+  assert.match(truncated.told, /Reply truncated at max output tokens\.[^]*The first half/);
+});
+
 test("fan-out to two agents reports still-pending watches on the first wakeup, and archiving or cancelWatch drops an open watch", { timeout }, async (t) => {
   let releaseCrab = (): void => undefined;
   const holdCrab = new Promise<void>((resolve) => {

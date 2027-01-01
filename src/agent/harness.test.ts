@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { delimiter, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { HarnessKind, SessionItem } from "../contracts/agent/index.ts";
 import { initHome, saveName } from "../contracts/agent/node.ts";
 import { Roster, valueOf } from "../contracts/gateway/index.ts";
@@ -10,7 +11,7 @@ import { talkTo } from "../contracts/chat/testing/index.ts";
 import { eventually, startChild, stopAfter, tempDir, until, useRuntimeDir, within } from "../lib/testing/index.ts";
 import { homePaths } from "./home/index.ts";
 import { startHomeAgent } from "./index.ts";
-import { attachThread, closeAfter, searchesToGoOn, startChatServer } from "./testing/index.ts";
+import { attachThread, closeAfter, searchesToGoOn, startAgentRig, startChatServer } from "./testing/index.ts";
 
 /*
  * Integration tests for Claude Code and agy external-harness agents against
@@ -27,6 +28,7 @@ const timeout = 30_000;
  * - "sleep": emits a tool call and spawns a child until killed ("slow" delays SIGTERM exit; "stubborn" ignores SIGTERM)
  * - "hold": blocks before emitting a session init event
  * - "post twice": invokes `shrimpy-post` twice via separate MCP pipe processes
+ * - "post {...}": invokes `shrimpy-post` with those arguments and replies END
  * - "history {...}": invokes `shrimpy-history` with those arguments and replies with its answer
  * - "linger": replies and exits while leaving a child process holding stderr open
  * - "detach": replies after spawning a detached child outside its process group holding stdio
@@ -92,6 +94,10 @@ process.stdin.on("end", async () => {
     await call("shrimpy-post", { text: "first" });
     await call("shrimpy-post", { text: "second" });
     return finish();
+  }
+  if (last.startsWith("post {")) {
+    await call("shrimpy-post", JSON.parse(last.slice("post ".length)));
+    return finish("END");
   }
   if (last.startsWith("history ")) return finish(await call("shrimpy-history", JSON.parse(last.slice("history ".length))));
   if (!last.includes("sleep")) return finish();
@@ -254,10 +260,10 @@ const gone = (pid: number) => () => {
 const toolIn = (items: readonly SessionItem[]) => items.find((item): item is Extract<SessionItem, { type: "tool" }> => item.type === "tool");
 
 async function startNetwork(t: TestContext, home: string) {
-  const { gateway } = await startChatServer(t);
+  const chat = await startChatServer(t);
   const agent = closeAfter(t, await startHomeAgent(home));
   const talk = await talkTo(t, "scout");
-  return { gateway, agent, talk };
+  return { chat, gateway: chat.gateway, agent, talk };
 }
 
 test("Claude Code agent replies with the final harness output and resumes its thread session", { timeout }, async (t) => {
@@ -409,6 +415,33 @@ test("multiple MCP pipe connections in one turn can all post messages", { timeou
 
   assert.equal((await talk.receiptOn(await talk.say("post twice"))).status, "answered");
   assert.deepEqual((await talk.replies()).map((reply) => reply.text), ["first", "second", "Echo: post twice"]);
+});
+
+test("a harness agent and a Pi agent are each shown what the other posted before ending with END", { timeout }, async (t) => {
+  const fake = harnessHome(t);
+  const { chat, talk } = await startNetwork(t, fake.home);
+  const mayaTold: string[] = [];
+  const maya = await startAgentRig(t, {
+    name: "maya",
+    chat,
+    script: (messages) => {
+      const text = JSON.stringify(messages.findLast((message) => message.role === "user")?.content);
+      if (text.includes("You posted to @scout")) mayaTold.push(text);
+      const post = (args: Record<string, string>) => fauxAssistantMessage([fauxToolCall("post", args, { id: "call-1" })], { stopReason: "toolUse" });
+      if (messages.at(-1)?.role === "toolResult") return fauxAssistantMessage("END");
+      if (text.includes("ask scout")) return post({ to: "@scout", text: 'post {"text":"There are 9 crabs."}' });
+      return text.includes("How many ROMs?") ? post({ text: "There are 12 ROMs." }) : fauxAssistantMessage("END");
+    },
+  });
+
+  await talk.say('post {"to":"@maya","text":"How many ROMs?"}');
+  const scoutTold = () => fake.runs().find((run) => run.prompt?.includes("You posted to @maya"))?.prompt;
+  await until(() => scoutTold() !== undefined, "scout to be told how maya's turn ended");
+  assert.match(scoutTold() ?? "", /@maya posted at .+:\nThere are 12 ROMs\./);
+
+  await maya.say("ask scout to count the crabs");
+  await until(() => mayaTold.length > 0, "maya to be told how scout's turn ended");
+  assert.match(mayaTold[0] ?? "", /@scout posted at .+:\\nThere are 9 crabs\./);
 });
 
 test("lost harness session creates a fresh session seeded with recent thread messages", { timeout }, async (t) => {

@@ -1,5 +1,6 @@
-import type { ChatEvent, Message, Receipt } from "../../contracts/chat/index.ts";
-import { attachedOf, type Watch, type WatchResult } from "../inputs/index.ts";
+import { type ChatEvent, MAX_PAGE_SIZE, type Message } from "../../contracts/chat/index.ts";
+import { isRefusal } from "../../lib/refusal/index.ts";
+import { attachedOf, type Watch, type WatchedMessage, type WatchResult } from "../inputs/index.ts";
 import { findReply } from "./answer.ts";
 import { type FilesContext, inHome } from "./files.ts";
 import type { Receipted } from "./wake.ts";
@@ -23,44 +24,67 @@ export function toWatch(event: ChatEvent, open: readonly Watch[]): Watched | und
   return undefined;
 }
 
-async function fromReceipt(
-  { status, reply, detail }: Pick<Receipt, "status" | "reply" | "detail">,
-  find: (reply: string) => Promise<Message | undefined>,
-  missing: () => void,
+/**
+ * What a watch settles with, from the receipt that settles it, with the files
+ * of each message shown saved in the home. A `skipped` receipt settles nothing.
+ */
+export async function resultOf(
   files: FilesContext,
+  { watch, receipt }: Extract<Watched, { kind: "receipt" }>,
+  onError: (error: Error) => void,
 ): Promise<WatchResult | undefined> {
+  const { status, reply, detail } = receipt;
   switch (status) {
     case "skipped":
       return undefined;
-    case "silent":
-      return { kind: "silent" };
+    case "silent": {
+      const messages = await postedSince(files, watch, receipt, onError);
+      return messages.length === 0 ? { kind: "silent" } : { kind: "posted", messages };
+    }
     case "stopped":
       return { kind: "stopped" };
     case "failed":
       return { kind: "failed", reason: detail ?? "" };
     case "answered": {
-      const found = reply === null ? undefined : await find(reply);
-      if (found === undefined) missing();
-      if (found === undefined || found.deleted) return { kind: "answered" };
-      const attached = attachedOf(found.attachments).attachments;
-      const attachments = attached === undefined ? {} : { attachments: await inHome(files, attached, found.sentAt) };
-      return { kind: "answered", reply: { text: found.text, at: found.sentAt, ...attachments } };
+      const note = detail === null ? {} : { detail };
+      const found = reply === null ? undefined : await findReply(files.chat, receipt.threadId, receipt.seq, reply, files.signal);
+      if (found === undefined) {
+        onError(
+          new Error(
+            `The receipt ${receipt.id} says ${receipt.actor.name} answered in a watched DM thread, but the reply it points to ` +
+              "was not among the newest of its thread, so the result says only that it was answered.",
+          ),
+        );
+      }
+      return found === undefined || found.deleted ? { kind: "answered", ...note } : { kind: "answered", reply: await shown(files, found), ...note };
     }
   }
 }
 
-/** Extract the `WatchResult` from a settlement receipt event in the feed, with the reply's files saved in the home. */
-export function resultOf(files: FilesContext, receipt: Receipted, onError: (error: Error) => void): Promise<WatchResult | undefined> {
-  return fromReceipt(
-    receipt,
-    (reply) => findReply(files.chat, receipt.threadId, receipt.seq, reply, files.signal),
-    () =>
-      onError(
-        new Error(
-          `The receipt ${receipt.id} says ${receipt.actor.name} answered in a watched DM thread, but the reply it points to ` +
-            "was not among the newest of its thread, so the result says only that it was answered.",
-        ),
-      ),
-    files,
-  );
+/** The messages the watched agent wrote in the thread after the watched post and before `receipt`, oldest first. */
+async function postedSince(files: FilesContext, watch: Watch, receipt: Receipted, onError: (error: Error) => void): Promise<WatchedMessage[]> {
+  const posted: Message[] = [];
+  let before = receipt.seq;
+  try {
+    while (before > watch.seq) {
+      const page = await files.chat.read(watch.toThread, before, MAX_PAGE_SIZE, files.signal);
+      const [oldest] = page;
+      if (oldest === undefined) break;
+      posted.unshift(
+        ...page.filter((item): item is Message => item.kind === "message" && item.seq > watch.seq && item.author.id === watch.onAgent.id && !item.deleted),
+      );
+      before = oldest.seq;
+    }
+  } catch (error) {
+    if (!isRefusal(error)) throw error;
+    onError(new Error(`Chat refused to show what ${receipt.actor.name} posted in the watched DM thread ${watch.toThread}: ${error.message}`));
+  }
+  const messages: WatchedMessage[] = [];
+  for (const message of posted) messages.push(await shown(files, message));
+  return messages;
+}
+
+async function shown(files: FilesContext, { text, sentAt, attachments }: Message): Promise<WatchedMessage> {
+  const attached = attachedOf(attachments).attachments;
+  return { text, at: sentAt, ...(attached === undefined ? {} : { attachments: await inHome(files, attached, sentAt) }) };
 }

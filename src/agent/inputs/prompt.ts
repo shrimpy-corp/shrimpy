@@ -253,11 +253,19 @@ function watchBody(settled: WatchSettled, pending: readonly PendingWatch[]): str
   const readHint = `call thread({ action: "read", thread: "${watch.toThread}" })`;
   let detail: string;
   switch (result.kind) {
-    case "answered":
+    case "answered": {
+      const note = result.detail === undefined ? "" : ` ${result.detail}`;
       detail =
         result.reply === undefined
-          ? `@${watch.onAgent.name} answered, but their reply can't be shown here. To read it, ${readHint}.`
-          : `@${watch.onAgent.name} answered at ${localTime(result.reply.at)}:${withFiles(result.reply.text, result.reply.attachments ?? [])}`;
+          ? `@${watch.onAgent.name} answered, but their reply can't be shown here.${note} To read it, ${readHint}.`
+          : `@${watch.onAgent.name} answered at ${localTime(result.reply.at)}${note === "" ? "" : `.${note} Their reply`}:${withFiles(result.reply.text, result.reply.attachments ?? [])}`;
+      break;
+    }
+    case "posted":
+      detail = [
+        ...result.messages.map(({ text, at, attachments }) => `@${watch.onAgent.name} posted at ${localTime(at)}:${withFiles(text, attachments ?? [])}`),
+        `@${watch.onAgent.name} then ended its turn without another reply.`,
+      ].join("\n\n");
       break;
     case "silent":
       detail = `@${watch.onAgent.name} read it and sent no reply. To check the thread, ${readHint}.`;

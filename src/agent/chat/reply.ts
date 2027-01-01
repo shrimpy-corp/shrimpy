@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { type LeftReceipt, MAX_RECEIPT_DETAIL_LENGTH, MAX_WAKE_LINE_LENGTH, type WakeLineInput } from "../../contracts/chat/index.ts";
 import { cutEnd } from "../../lib/text/index.ts";
-import { idOf, isOccurrence, isProcess, isWatch, type Outstanding } from "../inputs/index.ts";
+import { answerStatus, idOf, isOccurrence, isProcess, isWatch, type Outstanding } from "../inputs/index.ts";
 
 /**
  * Split text into messages of at most `limit` characters. A part ends where a
@@ -66,7 +66,7 @@ export function wakeLineOf(outstanding: Outstanding): WakeLineInput | undefined 
       kind: "answer",
       from: settled.watch.onAgent.id,
       thread: settled.watch.toThread,
-      status: settled.result.kind,
+      status: answerStatus(settled.result),
       at: settled.at,
     };
   }

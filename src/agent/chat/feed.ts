@@ -144,7 +144,7 @@ export async function readFeed(options: FeedOptions): Promise<void> {
         // While a watch is open on an agent DM thread, posts/edits by that agent belong to the watch, and its receipt settles it.
         const watched = passed ? undefined : toWatch(event, await admissions.watches());
         if (watched !== undefined) {
-          const result = watched.kind === "receipt" ? await resultOf({ chat, files: options.files, signal }, watched.receipt, reported) : undefined;
+          const result = watched.kind === "receipt" ? await resultOf({ chat, files: options.files, signal }, watched, reported) : undefined;
           if (watched.kind === "receipt" && result !== undefined) {
             await admissions.settleWatch(watched.watch.id, result, event.at, event.seq);
             cursor = stored = at = event.seq;

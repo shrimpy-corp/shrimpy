@@ -140,10 +140,15 @@ export type Watch = {
   seq: number;
 };
 
+/** A message the watched agent wrote in the watched thread, with the files that came with it. */
+export type WatchedMessage = { text: string; at: number; attachments?: Attached[] };
+
 /** What came back when a watched agent settled. */
 export type WatchResult =
-  /** The watched agent answered. `reply` is absent when the reply could not be read, and has the files that came with it. */
-  | { kind: "answered"; reply?: { text: string; at: number; attachments?: Attached[] } }
+  /** The watched agent answered. `reply` is absent when the reply could not be read. `detail` is what its receipt says about the reply, such as that it was truncated. */
+  | { kind: "answered"; reply?: WatchedMessage; detail?: string }
+  /** It ended its turn with no reply (`END`), after posting these messages in the thread, oldest first. */
+  | { kind: "posted"; messages: WatchedMessage[] }
   /** It read the post and wrote nothing (`END`). */
   | { kind: "silent" }
   /** Its turn failed, for the reason its receipt gives. */
@@ -401,6 +406,9 @@ export function settledInput(watch: Watch, result: WatchResult, at: number, open
   };
 }
 
+/** How a settled watch is reported outside the agent, where an agent that posted counts as having answered. */
+export const answerStatus = ({ kind }: WatchResult): Exclude<WatchResult["kind"], "posted"> => (kind === "posted" ? "answered" : kind);
+
 /** Convert an internal `Place` snapshot into a client-facing `SessionPlace`. */
 export function placeShown(place: Place | undefined): SessionPlace | null {
   if (place === undefined) return null;
@@ -414,7 +422,7 @@ export function queuedSource(input: Outstanding | undefined): QueuedInput["sourc
   if (input === undefined) return null;
   if (isOccurrence(input)) return { kind: "trigger", name: input.occurrence.trigger };
   if (isProcess(input)) return { kind: "process", command: input.process.command, state: input.process.state };
-  if (isWatch(input)) return { kind: "answer", from: input.settled.watch.onAgent.id, status: input.settled.result.kind };
+  if (isWatch(input)) return { kind: "answer", from: input.settled.watch.onAgent.id, status: answerStatus(input.settled.result) };
   return { kind: "message" };
 }
 

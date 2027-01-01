@@ -8,6 +8,7 @@
  */
 export { endingOf } from "./ending.ts";
 export {
+  answerStatus,
   attached,
   attachedOf,
   type Attached,
@@ -49,6 +50,7 @@ export {
   type TurnOutcome,
   type VersionChange,
   type Watch,
+  type WatchedMessage,
   type WatchInput,
   type WatchResult,
   type WatchSettled,
